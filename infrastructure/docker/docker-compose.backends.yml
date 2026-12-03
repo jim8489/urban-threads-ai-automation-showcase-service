@@ -1,0 +1,41 @@
+# Run from repository root:
+# docker compose -f docker-compose.yml -f infrastructure/docker/docker-compose.backends.yml up -d --build
+services:
+  automation-api:
+    build:
+      context: ./services/automation-api
+    container_name: urban-threads-automation-api
+    env_file: ./.env
+    environment:
+      APP_ENV: development
+      AUTOMATION_DATABASE_URL: postgresql+asyncpg://${AUTOMATION_POSTGRES_USER}:${AUTOMATION_POSTGRES_PASSWORD}@automation-db:5432/${AUTOMATION_POSTGRES_DB}
+      AUTOMATION_CORS_ORIGINS: http://localhost:3000,http://localhost:5173
+      URBAN_THREADS_API_BASE_URL: http://urban-threads-api:8001
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      automation-db:
+        condition: service_healthy
+      urban-threads-api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  urban-threads-api:
+    build:
+      context: ./services/urban-threads-api
+    container_name: urban-threads-business-api
+    env_file: ./.env
+    environment:
+      APP_ENV: development
+      DJANGO_DEBUG: "true"
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Set DJANGO_SECRET_KEY in the root .env file}
+      AUTOMATION_SERVICE_TOKEN: ${AUTOMATION_SERVICE_TOKEN:?Set AUTOMATION_SERVICE_TOKEN in the root .env file}
+      URBAN_DATABASE_URL: postgresql://${URBAN_POSTGRES_USER}:${URBAN_POSTGRES_PASSWORD}@urban-threads-db:5432/${URBAN_POSTGRES_DB}
+      URBAN_CORS_ORIGINS: http://localhost:3001
+      DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,urban-threads-api
+    ports:
+      - "127.0.0.1:8001:8001"
+    depends_on:
+      urban-threads-db:
+        condition: service_healthy
+    restart: unless-stopped

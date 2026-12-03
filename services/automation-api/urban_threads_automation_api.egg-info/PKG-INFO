@@ -1,0 +1,19 @@
+Metadata-Version: 2.4
+Name: urban-threads-automation-api
+Version: 0.1.0
+Summary: Multi-tenant AI automation platform API
+Requires-Python: <3.14,>=3.11
+Requires-Dist: fastapi<1.0,>=0.115
+Requires-Dist: uvicorn[standard]<1.0,>=0.34
+Requires-Dist: pydantic-settings<3.0,>=2.7
+Requires-Dist: SQLAlchemy[asyncio]<3.0,>=2.0.36
+Requires-Dist: asyncpg<1.0,>=0.30
+Requires-Dist: alembic<2.0,>=1.14
+Requires-Dist: python-dotenv<2.0,>=1.0
+Provides-Extra: dev
+Requires-Dist: pytest<10,>=8.3; extra == "dev"
+Requires-Dist: pytest-asyncio<2,>=0.25; extra == "dev"
+Requires-Dist: httpx<1,>=0.28; extra == "dev"
+Requires-Dist: ruff<1,>=0.9; extra == "dev"
+Requires-Dist: mypy<2,>=1.14; extra == "dev"
+Requires-Dist: pytest-cov<8,>=6; extra == "dev"

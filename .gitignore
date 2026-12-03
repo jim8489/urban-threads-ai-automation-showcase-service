@@ -1,0 +1,47 @@
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# Node dependencies
+**/node_modules/
+
+# Next.js
+**/.next/
+**/out/
+
+# Vite
+**/dist/
+
+# Python
+**/.venv/
+**/venv/
+**/__pycache__/
+**/*.py[cod]
+**/.pytest_cache/
+**/.mypy_cache/
+**/.ruff_cache/
+**/.coverage
+**/htmlcov/
+
+# Logs
+*.log
+npm-debug.log*
+
+# Test and coverage
+coverage/
+playwright-report/
+test-results/
+
+# Operating systems
+.DS_Store
+Thumbs.db
+
+# Editors
+.idea/
+.vscode/
+
+# Temporary files
+*.tmp
+*.swp

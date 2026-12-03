@@ -1,0 +1,65 @@
+name: urban-threads-platform
+
+services:
+  automation-db:
+    image: postgres:16-alpine
+    container_name: urban-threads-automation-db
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_DB: ${AUTOMATION_POSTGRES_DB:?Required}
+      POSTGRES_USER: ${AUTOMATION_POSTGRES_USER:?Required}
+      POSTGRES_PASSWORD: ${AUTOMATION_POSTGRES_PASSWORD:?Required}
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+
+    ports:
+      - "127.0.0.1:${AUTOMATION_POSTGRES_PORT:-5541}:5432"
+
+    volumes:
+      - automation_postgres_data:/var/lib/postgresql/data
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+    shm_size: 128mb
+
+  urban-threads-db:
+    image: postgres:16-alpine
+    container_name: urban-threads-business-db
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_DB: ${URBAN_POSTGRES_DB:?Required}
+      POSTGRES_USER: ${URBAN_POSTGRES_USER:?Required}
+      POSTGRES_PASSWORD: ${URBAN_POSTGRES_PASSWORD:?Required}
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+
+    ports:
+      - "127.0.0.1:${URBAN_POSTGRES_PORT:-5542}:5432"
+
+    volumes:
+      - urban_threads_postgres_data:/var/lib/postgresql/data
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+    shm_size: 128mb
+
+volumes:
+  automation_postgres_data:
+    name: urban_threads_automation_data
+
+  urban_threads_postgres_data:
+    name: urban_threads_business_data

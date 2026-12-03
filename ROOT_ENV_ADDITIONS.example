@@ -1,0 +1,4 @@
+# Add these two variables to your existing root .env; do not replace the file.
+# Generate distinct random values with: python3 -c 'import secrets; print(secrets.token_urlsafe(48))'
+AUTOMATION_SERVICE_TOKEN=REPLACE_WITH_A_RANDOM_SECRET
+DJANGO_SECRET_KEY=REPLACE_WITH_A_DIFFERENT_RANDOM_SECRET
