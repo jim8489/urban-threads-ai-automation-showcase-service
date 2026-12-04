@@ -27,9 +27,7 @@ class UrbanThreadsClient:
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self._http = httpx.AsyncClient(
-            base_url=(
-                base_url or settings.urban_threads_api_base_url
-            ).rstrip("/"),
+            base_url=(base_url or settings.urban_threads_api_base_url).rstrip("/"),
             timeout=httpx.Timeout(
                 8.0,
                 connect=2.0,
@@ -84,8 +82,6 @@ class UrbanThreadsClient:
             ) from exc
 
         if status.status != "ready":
-            raise UpstreamContractError(
-                "Urban Threads Business API is not ready."
-            )
+            raise UpstreamContractError("Urban Threads Business API is not ready.")
 
         return status

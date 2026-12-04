@@ -12,7 +12,9 @@ engine = create_async_engine(
     pool_timeout=30,
     pool_recycle=1800,
 )
-SessionLocal = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False, autoflush=False)
+SessionLocal = async_sessionmaker(
+    engine, class_=AsyncSession, expire_on_commit=False, autoflush=False
+)
 
 
 async def get_db_session() -> AsyncGenerator[AsyncSession, None]:

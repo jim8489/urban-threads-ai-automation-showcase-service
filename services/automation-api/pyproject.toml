@@ -9,6 +9,7 @@ description = "AI automation orchestration API for the Urban Threads showcase"
 requires-python = ">=3.11"
 dependencies = [
   "fastapi>=0.115,<1.0",
+  "opentelemetry-api>=1.45,<1.46",
   "uvicorn[standard]>=0.34,<1.0",
   "pydantic-settings>=2.7,<3.0",
   "SQLAlchemy[asyncio]>=2.0.36,<3.0",
@@ -18,7 +19,13 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.3,<10", "pytest-asyncio>=0.25,<2", "ruff>=0.9,<1", "mypy>=1.14,<2", "pytest-cov>=6,<8"]
+dev = [
+  "pytest>=8.3,<10",
+  "pytest-asyncio>=0.25,<2",
+  "ruff>=0.9,<1",
+  "mypy>=1.14,<2",
+  "pytest-cov>=6,<8",
+]
 
 [tool.setuptools.packages.find]
 include = ["app*"]
