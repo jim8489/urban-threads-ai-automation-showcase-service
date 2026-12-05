@@ -1,18 +1,30 @@
 
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.exc import IntegrityError
 
-from app.api.dependencies import get_urban_threads_client
-from app.db.session import get_db_session
+from app.api.dependencies import (
+    AuthenticatedIdentity,
+    CsrfProtectedIdentity,
+    CurrentIdentity,
+    DatabaseSession,
+    get_urban_threads_client,
+)
+from app.modules.audit_service import record_audit_event
+from app.modules.identity_models import OrganizationMembership
 from app.modules.integration_schemas import (
     IntegrationStatus,
     UrbanThreadsProductPage,
+)
+from app.modules.membership_service import (
+    can_read,
+    can_write,
+    get_active_membership,
 )
 from app.modules.models import Conversation, Message, Organization
 from app.modules.urban_threads_client import (
@@ -20,9 +32,10 @@ from app.modules.urban_threads_client import (
     UrbanThreadsClient,
 )
 
-router = APIRouter(prefix="/api/v1", tags=["platform"])
-
-DatabaseSession = Annotated[AsyncSession, Depends(get_db_session)]
+router = APIRouter(
+    prefix="/api/v1",
+    tags=["platform"],
+)
 
 UrbanThreadsClientDependency = Annotated[
     UrbanThreadsClient,
@@ -157,7 +170,9 @@ class ConversationRead(BaseModel):
 
 
 class MessageCreate(BaseModel):
-    role: str = Field(pattern="^(user|assistant|system)$")
+    # Public callers may submit user messages only.
+    # Assistant/system messages belong to trusted backend workflows.
+    role: Literal["user"] = "user"
     content: str = Field(min_length=1, max_length=12000)
 
 
@@ -170,6 +185,53 @@ class MessageRead(BaseModel):
 
 
 # ---------------------------------------------------------------------------
+# Shared authorization helper
+# ---------------------------------------------------------------------------
+
+
+async def require_conversation_access(
+    session: DatabaseSession,
+    identity: AuthenticatedIdentity,
+    conversation_id: UUID,
+    *,
+    write: bool,
+) -> Conversation:
+    """Find a conversation only when the caller belongs to its organization."""
+
+    conversation = await session.scalar(
+        select(Conversation).where(
+            Conversation.id == conversation_id,
+        )
+    )
+
+    if conversation is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Conversation not found",
+        )
+
+    membership = await get_active_membership(
+        session,
+        identity.user.id,
+        conversation.organization_id,
+    )
+
+    if membership is None or not can_read(membership.role):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Conversation not found",
+        )
+
+    if write and not can_write(membership.role):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Your organization role cannot modify conversations",
+        )
+
+    return conversation
+
+
+# ---------------------------------------------------------------------------
 # Organization endpoints
 # ---------------------------------------------------------------------------
 
@@ -177,21 +239,24 @@ class MessageRead(BaseModel):
 @router.post(
     "/organizations",
     response_model=OrganizationRead,
-    status_code=201,
+    status_code=status.HTTP_201_CREATED,
 )
 async def create_organization(
     payload: OrganizationCreate,
+    identity: CsrfProtectedIdentity,
     session: DatabaseSession,
 ) -> Organization:
+    """Create another organization owned by the authenticated user."""
+
     existing = await session.scalar(
         select(Organization).where(
-            Organization.slug == payload.slug
+            Organization.slug == payload.slug,
         )
     )
 
-    if existing:
+    if existing is not None:
         raise HTTPException(
-            status_code=409,
+            status_code=status.HTTP_409_CONFLICT,
             detail="Organization slug already exists",
         )
 
@@ -201,8 +266,38 @@ async def create_organization(
     )
 
     session.add(organization)
-    await session.commit()
-    await session.refresh(organization)
+
+    try:
+        await session.flush()
+
+        membership = OrganizationMembership(
+            organization_id=organization.id,
+            user_id=identity.user.id,
+            role="owner",
+            status="active",
+        )
+
+        session.add(membership)
+
+        record_audit_event(
+            session,
+            action="organization.created",
+            actor_user_id=identity.user.id,
+            organization_id=organization.id,
+            resource_type="organization",
+            resource_id=str(organization.id),
+        )
+
+        await session.commit()
+        await session.refresh(organization)
+
+    except IntegrityError as exc:
+        await session.rollback()
+
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Organization slug already exists",
+        ) from exc
 
     return organization
 
@@ -212,12 +307,22 @@ async def create_organization(
     response_model=list[OrganizationRead],
 )
 async def list_organizations(
+    identity: CurrentIdentity,
     session: DatabaseSession,
 ) -> list[Organization]:
+    """Return only organizations where the caller has active membership."""
+
     result = await session.scalars(
-        select(Organization).order_by(
-            Organization.created_at.desc()
+        select(Organization)
+        .join(
+            OrganizationMembership,
+            Organization.id == OrganizationMembership.organization_id,
         )
+        .where(
+            OrganizationMembership.user_id == identity.user.id,
+            OrganizationMembership.status == "active",
+        )
+        .order_by(Organization.created_at.desc())
     )
 
     return list(result.all())
@@ -231,12 +336,27 @@ async def list_organizations(
 @router.post(
     "/conversations",
     response_model=ConversationRead,
-    status_code=201,
+    status_code=status.HTTP_201_CREATED,
 )
 async def create_conversation(
     payload: ConversationCreate,
+    identity: CsrfProtectedIdentity,
     session: DatabaseSession,
 ) -> Conversation:
+    """Create a conversation only inside an organization the caller belongs to."""
+
+    membership = await get_active_membership(
+        session,
+        identity.user.id,
+        payload.organization_id,
+    )
+
+    if membership is None or not can_write(membership.role):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Organization not found",
+        )
+
     organization = await session.get(
         Organization,
         payload.organization_id,
@@ -244,7 +364,7 @@ async def create_conversation(
 
     if organization is None:
         raise HTTPException(
-            status_code=404,
+            status_code=status.HTTP_404_NOT_FOUND,
             detail="Organization not found",
         )
 
@@ -255,45 +375,61 @@ async def create_conversation(
     )
 
     session.add(conversation)
+    await session.flush()
+
+    record_audit_event(
+        session,
+        action="conversation.created",
+        actor_user_id=identity.user.id,
+        organization_id=organization.id,
+        resource_type="conversation",
+        resource_id=str(conversation.id),
+    )
+
     await session.commit()
     await session.refresh(conversation)
 
     return conversation
 
 
-# ---------------------------------------------------------------------------
-# Message endpoints
-# ---------------------------------------------------------------------------
-
-
 @router.post(
     "/conversations/{conversation_id}/messages",
     response_model=MessageRead,
-    status_code=201,
+    status_code=status.HTTP_201_CREATED,
 )
 async def add_message(
     conversation_id: UUID,
     payload: MessageCreate,
+    identity: CsrfProtectedIdentity,
     session: DatabaseSession,
 ) -> Message:
-    conversation = await session.get(
-        Conversation,
+    """Add a user message to an authorized conversation."""
+
+    conversation = await require_conversation_access(
+        session,
+        identity,
         conversation_id,
+        write=True,
     )
 
-    if conversation is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Conversation not found",
-        )
-
     message = Message(
-        conversation_id=conversation_id,
+        conversation_id=conversation.id,
         role=payload.role,
         content=payload.content,
     )
 
     session.add(message)
+    await session.flush()
+
+    record_audit_event(
+        session,
+        action="conversation.message.created",
+        actor_user_id=identity.user.id,
+        organization_id=conversation.organization_id,
+        resource_type="message",
+        resource_id=str(message.id),
+    )
+
     await session.commit()
     await session.refresh(message)
 
@@ -306,22 +442,23 @@ async def add_message(
 )
 async def list_messages(
     conversation_id: UUID,
+    identity: CurrentIdentity,
     session: DatabaseSession,
 ) -> list[Message]:
-    conversation = await session.get(
-        Conversation,
-        conversation_id,
-    )
+    """Read messages only when the user belongs to the conversation's tenant."""
 
-    if conversation is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Conversation not found",
-        )
+    conversation = await require_conversation_access(
+        session,
+        identity,
+        conversation_id,
+        write=False,
+    )
 
     result = await session.scalars(
         select(Message)
-        .where(Message.conversation_id == conversation_id)
+        .where(
+            Message.conversation_id == conversation.id,
+        )
         .order_by(Message.created_at)
     )
 

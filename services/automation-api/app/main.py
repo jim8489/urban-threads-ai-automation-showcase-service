@@ -1,3 +1,4 @@
+
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -5,6 +6,7 @@ from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.base import RequestResponseEndpoint
 
+from app.api.auth import router as auth_router
 from app.api.health import router as health_router
 from app.api.v1 import router as api_router
 from app.core.config import settings
@@ -30,22 +32,22 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 if settings.is_production:
     raise RuntimeError(
-        "Production mode is intentionally disabled until platform authentication, "
-        "RBAC, and tenant-scoped authorization are implemented."
+        "Production mode is intentionally disabled until authentication, "
+        "RBAC, email verification, tenant-scoped authorization and "
+        "production security controls are completed."
     )
 
 
 app = FastAPI(
     title=settings.app_name,
-    version="0.1.0",
+    version="0.2.0",
     description=(
-        "Tenant-aware AI automation orchestration API. "
-        "This is a development foundation; authentication and authorization "
-        "are required before production use."
+        "AI automation orchestration API with identity and organization "
+        "foundations. Development environment only."
     ),
-    docs_url=None if settings.is_production else "/docs",
-    redoc_url=None if settings.is_production else "/redoc",
-    openapi_url=None if settings.is_production else "/openapi.json",
+    docs_url="/docs",
+    redoc_url="/redoc",
+    openapi_url="/openapi.json",
     lifespan=lifespan,
 )
 
@@ -67,6 +69,7 @@ app.add_middleware(
         "Content-Type",
         "X-Request-ID",
         "X-Service-Token",
+        "X-CSRF-Token",
     ],
 )
 
@@ -96,4 +99,5 @@ async def security_headers(
 
 
 app.include_router(health_router, prefix="/health")
+app.include_router(auth_router)
 app.include_router(api_router)

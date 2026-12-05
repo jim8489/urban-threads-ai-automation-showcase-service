@@ -1,3 +1,4 @@
+
 from functools import lru_cache
 from pathlib import Path
 
@@ -49,6 +50,62 @@ class Settings(BaseSettings):
         validation_alias="URBAN_THREADS_API_BASE_URL",
     )
 
+    auth_session_ttl_seconds: int = Field(
+        default=43200,
+        ge=900,
+        le=604800,
+        validation_alias="AUTH_SESSION_TTL_SECONDS",
+    )
+
+    auth_cookie_name: str = Field(
+        default="urban_threads_session",
+        validation_alias="AUTH_COOKIE_NAME",
+    )
+
+    csrf_cookie_name: str = Field(
+        default="urban_threads_csrf",
+        validation_alias="CSRF_COOKIE_NAME",
+    )
+
+    auth_cookie_domain: str | None = Field(
+        default=None,
+        validation_alias="AUTH_COOKIE_DOMAIN",
+    )
+    auth_login_ip_limit: int = Field(
+        default=60,
+        ge=1,
+        le=10000,
+        validation_alias="AUTH_LOGIN_IP_LIMIT",
+    )
+
+    auth_login_email_limit: int = Field(
+        default=10,
+        ge=1,
+        le=1000,
+        validation_alias="AUTH_LOGIN_EMAIL_LIMIT",
+    )
+
+    auth_login_rate_window_seconds: int = Field(
+        default=900,
+        ge=60,
+        le=86400,
+        validation_alias="AUTH_LOGIN_RATE_WINDOW_SECONDS",
+    )
+
+    auth_registration_ip_limit: int = Field(
+        default=5,
+        ge=1,
+        le=1000,
+        validation_alias="AUTH_REGISTRATION_IP_LIMIT",
+    )
+
+    auth_registration_rate_window_seconds: int = Field(
+        default=3600,
+        ge=60,
+        le=604800,
+        validation_alias="AUTH_REGISTRATION_RATE_WINDOW_SECONDS",
+    )
+
     @property
     def cors_origins(self) -> list[str]:
         """Return normalized CORS origins."""
@@ -65,12 +122,18 @@ class Settings(BaseSettings):
 
         return self.app_env.lower() == "production"
 
+    @property
+    def cookie_domain(self) -> str | None:
+        """Return a normalized cookie domain, if configured."""
+
+        domain = self.auth_cookie_domain
+        return domain.strip() or None if domain else None
+
 
 @lru_cache
 def get_settings() -> Settings:
     """Return the cached application settings."""
 
-    # BaseSettings loads required fields from the environment and .env file.
     return Settings()  # type: ignore[call-arg]
 
 
