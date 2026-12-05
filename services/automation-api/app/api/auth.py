@@ -395,6 +395,13 @@ async def verify_email(
     """Consume a valid email-verification token."""
 
     ensure_allowed_origin(request)
+    await apply_rate_limit(
+        session,
+        scope="email-verification-token-ip",
+        identifier=get_client_ip(request),
+        limit=settings.auth_email_action_ip_limit,
+        window_seconds=settings.auth_email_action_rate_window_seconds,
+    )
 
     action_token = await consume_action_token(
         session,
@@ -420,17 +427,38 @@ async def verify_email(
             detail="The verification link is invalid or has expired.",
         )
 
+
     if user.email_verified_at is None:
         user.email_verified_at = datetime.now(UTC)
 
-        record_audit_event(
+        memberships = await list_active_memberships(
             session,
-            action="auth.email_verified",
-            actor_user_id=user.id,
-            resource_type="user",
-            resource_id=str(user.id),
-            request_id=request.headers.get("X-Request-ID"),
+            user.id,
         )
+
+        if memberships:
+            for _, organization in memberships:
+                record_audit_event(
+                    session,
+                    action="auth.email_verified",
+                    actor_user_id=user.id,
+                    organization_id=organization.id,
+                    resource_type="user",
+                    resource_id=str(user.id),
+                    request_id=request.headers.get("X-Request-ID"),
+                )
+        else:
+            # Preserve the global audit event if the account
+            # currently has no active organization memberships.
+            record_audit_event(
+                session,
+                action="auth.email_verified",
+                actor_user_id=user.id,
+                resource_type="user",
+                resource_id=str(user.id),
+                request_id=request.headers.get("X-Request-ID"),
+            )
+
 
     await session.commit()
 

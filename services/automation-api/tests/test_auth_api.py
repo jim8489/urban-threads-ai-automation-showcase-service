@@ -940,3 +940,37 @@ def test_registration_rate_limit_returns_429(
         assert int(third.headers["retry-after"]) > 0
 
         assert len(captured_emails) == 2
+def test_email_verification_attempts_are_rate_limited(
+    monkeypatch: pytest.MonkeyPatch,
+    captured_emails: list[dict[str, str]],
+) -> None:
+    monkeypatch.setattr(
+        settings,
+        "auth_email_action_ip_limit",
+        1,
+    )
+
+    with TestClient(app) as client:
+        registration = register_account(client)
+        assert registration.status_code == 201
+
+        invalid_attempt = client.post(
+            "/api/v1/auth/verify-email",
+            json={"token": "x" * 32},
+        )
+
+        assert invalid_attempt.status_code == 400
+
+        blocked_attempt = client.post(
+            "/api/v1/auth/verify-email",
+            json={
+                "token": latest_email_token(
+                    captured_emails,
+                    recipient="owner@example.com",
+                    subject_fragment="verify",
+                )
+            },
+        )
+
+        assert blocked_attempt.status_code == 429
+        assert int(blocked_attempt.headers["retry-after"]) > 0

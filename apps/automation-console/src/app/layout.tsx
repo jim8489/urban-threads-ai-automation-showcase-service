@@ -1,6 +1,10 @@
 
 import type { Metadata } from "next";
+import type { ReactNode } from "react";
 import { Geist, Geist_Mono } from "next/font/google";
+
+import { AuthProvider } from "@/components/auth/auth-provider";
+
 import "./globals.css";
 
 const geistSans = Geist({
@@ -21,7 +25,7 @@ export const metadata: Metadata = {
     template: "%s | Automation Console",
   },
   description:
-    "AI automation platform for managing intelligent assistants, business integrations, workflows and analytics.",
+    "AI automation platform for managing organizations, intelligent assistants, business integrations and workflows.",
   applicationName: "Automation Console",
   robots: {
     index: false,
@@ -31,16 +35,18 @@ export const metadata: Metadata = {
 
 export default function RootLayout({
   children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+}: {
+  children: ReactNode;
+}) {
   return (
     <html
       lang="en"
       data-scroll-behavior="smooth"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full">{children}</body>
+      <body className="min-h-full">
+        <AuthProvider>{children}</AuthProvider>
+      </body>
     </html>
   );
 }

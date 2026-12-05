@@ -1,3 +1,7 @@
+from pydantic import SecretStr
+
+from app.core.config import settings
+from app.modules.auth_rate_limit_service import hash_rate_limit_key
 
 from app.core.security import (
     csrf_token_matches,
@@ -75,3 +79,40 @@ def test_csrf_validation_rejects_token_from_another_session() -> None:
         first_token,
         hash_token(second_token),
     )
+from pydantic import SecretStr
+
+from app.core.config import settings
+from app.modules.auth_rate_limit_service import hash_rate_limit_key
+
+
+def test_rate_limit_hash_uses_dedicated_secret(
+    monkeypatch,
+) -> None:
+    first_secret = SecretStr("first-dedicated-secret-" + "a" * 40)
+    second_secret = SecretStr("second-dedicated-secret-" + "b" * 40)
+
+    monkeypatch.setattr(
+        settings,
+        "auth_rate_limit_hash_secret",
+        first_secret,
+    )
+
+    first_hash = hash_rate_limit_key(
+        "login-email",
+        "owner@example.com",
+    )
+
+    monkeypatch.setattr(
+        settings,
+        "auth_rate_limit_hash_secret",
+        second_secret,
+    )
+
+    second_hash = hash_rate_limit_key(
+        "login-email",
+        "owner@example.com",
+    )
+
+    assert first_hash != second_hash
+    assert len(first_hash) == 64
+    assert len(second_hash) == 64

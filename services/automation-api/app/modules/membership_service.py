@@ -34,6 +34,23 @@ ADMIN_ROLES = frozenset(
     }
 )
 
+ASSIGNABLE_ROLES = frozenset(
+    {
+        "admin",
+        "manager",
+        "agent",
+        "analyst",
+    }
+)
+
+ADMIN_MANAGED_ROLES = frozenset(
+    {
+        "manager",
+        "agent",
+        "analyst",
+    }
+)
+
 
 def can_read(role: str) -> bool:
     """Return whether a role can read organization resources."""
@@ -51,6 +68,36 @@ def can_administer(role: str) -> bool:
     """Return whether a role has organization administration privileges."""
 
     return role in ADMIN_ROLES
+
+
+def can_invite_role(actor_role: str, invited_role: str) -> bool:
+    """Check whether an actor may invite someone with the given role."""
+
+    if invited_role not in ASSIGNABLE_ROLES:
+        return False
+
+    if actor_role == "owner":
+        return True
+
+    if actor_role == "admin":
+        return invited_role in ADMIN_MANAGED_ROLES
+
+    return False
+
+
+def can_manage_member(
+    actor_role: str,
+    target_role: str,
+) -> bool:
+    """Check whether an actor may manage a member with the target role."""
+
+    if actor_role == "owner":
+        return target_role in READ_ROLES
+
+    if actor_role == "admin":
+        return target_role in ADMIN_MANAGED_ROLES
+
+    return False
 
 
 async def get_active_membership(

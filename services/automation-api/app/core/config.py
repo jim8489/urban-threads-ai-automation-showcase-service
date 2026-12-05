@@ -1,4 +1,3 @@
-
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -14,8 +13,6 @@ PROJECT_ENV_FILE = next(
     ),
     None,
 )
-
-
 class Settings(BaseSettings):
     """Application configuration loaded from environment variables."""
 
@@ -67,6 +64,20 @@ class Settings(BaseSettings):
     smtp_use_starttls: bool = Field(
         default=True,
         validation_alias="SMTP_USE_STARTTLS",
+    )
+        # Independent authentication security secrets
+
+    auth_rate_limit_hash_secret: SecretStr | None = Field(
+        default=None,
+        validation_alias="AUTH_RATE_LIMIT_HASH_SECRET",
+    )
+
+    # Organization invitation policy
+    auth_invitation_ttl_seconds: int = Field(
+        default=604800,
+        ge=3600,
+        le=1209600,
+        validation_alias="AUTH_INVITATION_TTL_SECONDS",
     )
     auth_registration_email_limit: int = Field(
         default=3,
@@ -215,13 +226,107 @@ class Settings(BaseSettings):
 
         domain = self.auth_cookie_domain
         return domain.strip() or None if domain else None
+    @property
+    def rate_limit_hash_key(self) -> bytes:
+        """Return the dedicated rate-limit HMAC key.
 
+        Development may fall back to the service token to avoid
+        forcing a local environment migration. Production must use
+        a separate, explicitly configured secret.
+        """
 
+        secret = self.auth_rate_limit_hash_secret
+
+        if secret is None:
+            if self.is_production:
+                raise RuntimeError(
+                    "AUTH_RATE_LIMIT_HASH_SECRET must be configured "
+                    "in production."
+                )
+
+            secret = self.service_token
+
+        value = secret.get_secret_value()
+
+        if len(value) < 32:
+            raise RuntimeError(
+                "The authentication rate-limit HMAC secret "
+                "must contain at least 32 characters."
+            )
+
+        return value.encode("utf-8")
+    
+    def validate_production_security(self) -> None:
+        """Validate identity-related production security configuration."""
+
+        errors: list[str] = []
+
+        rate_secret = self.auth_rate_limit_hash_secret
+
+        if (
+            rate_secret is None
+            or len(rate_secret.get_secret_value()) < 32
+        ):
+            errors.append(
+                "AUTH_RATE_LIMIT_HASH_SECRET must be at least 32 characters"
+            )
+
+        if self.email_delivery_mode != "smtp":
+            errors.append(
+                "AUTH_EMAIL_DELIVERY_MODE must be smtp"
+            )
+
+        if not self.smtp_host:
+            errors.append("SMTP_HOST must be configured")
+
+        if (
+            self.smtp_port != 465
+            and not self.smtp_use_starttls
+        ):
+            errors.append(
+                "Production SMTP must use implicit TLS or STARTTLS"
+            )
+
+        if not self.auth_frontend_base_url.startswith("https://"):
+            errors.append(
+                "AUTH_FRONTEND_BASE_URL must use HTTPS"
+            )
+
+        if not self.cors_origins:
+            errors.append("At least one CORS origin must be configured")
+
+        if any(
+            not origin.startswith("https://")
+            for origin in self.cors_origins
+        ):
+            errors.append(
+                "Production CORS origins must use HTTPS"
+            )
+
+        if len(self.service_token.get_secret_value()) < 32:
+            errors.append(
+                "AUTOMATION_SERVICE_TOKEN must be at least 32 characters"
+            )
+
+        smtp_password_value = (
+            self.smtp_password.get_secret_value()
+            if self.smtp_password is not None
+            else ""
+        )
+
+        if bool(self.smtp_username) != bool(smtp_password_value):
+            errors.append(
+                "SMTP_USERNAME and SMTP_PASSWORD must be configured together"
+            )
+
+        if errors:
+            raise RuntimeError(
+                "Production security configuration is invalid: "
+                + "; ".join(errors)
+            )
 @lru_cache
 def get_settings() -> Settings:
     """Return the cached application settings."""
 
     return Settings()  # type: ignore[call-arg]
-
-
 settings = get_settings()

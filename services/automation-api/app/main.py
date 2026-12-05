@@ -1,6 +1,8 @@
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from app.api.organizations import router as organization_router
+from app.api.audit import router as audit_router
 
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -31,10 +33,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 if settings.is_production:
+    settings.validate_production_security()
+
     raise RuntimeError(
-        "Production mode is intentionally disabled until authentication, "
-        "RBAC, email verification, tenant-scoped authorization and "
-        "production security controls are completed."
+        "Production mode remains disabled until subscription management, "
+        "tenant-aware integrations, AI execution controls, deployment "
+        "security and the complete production-readiness review are finished."
     )
 
 
@@ -101,3 +105,5 @@ async def security_headers(
 app.include_router(health_router, prefix="/health")
 app.include_router(auth_router)
 app.include_router(api_router)
+app.include_router(organization_router)
+app.include_router(audit_router)

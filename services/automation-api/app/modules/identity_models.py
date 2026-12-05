@@ -365,3 +365,107 @@ class AuthActionToken(Base):
         nullable=False,
         server_default=func.now(),
     )
+    
+
+class OrganizationInvitation(Base):
+    """One-time invitation to join an organization.
+
+    Only a token hash is persisted. The raw invitation token is
+    delivered to the invited email address and never stored.
+    """
+
+    __tablename__ = "organization_invitations"
+
+    __table_args__ = (
+        CheckConstraint(
+            "role IN ('admin', 'manager', 'agent', 'analyst')",
+            name="ck_organization_invitation_role",
+        ),
+        CheckConstraint(
+            "expires_at > created_at",
+            name="ck_organization_invitation_expiry",
+        ),
+        Index(
+            "ix_organization_invitations_organization_created",
+            "organization_id",
+            "created_at",
+        ),
+        Index(
+            "ix_organization_invitations_email",
+            "email",
+        ),
+        Index(
+            "uq_organization_invitation_pending_email",
+            "organization_id",
+            "email",
+            unique=True,
+            postgresql_where=text(
+                "accepted_at IS NULL AND revoked_at IS NULL"
+            ),
+            sqlite_where=text(
+                "accepted_at IS NULL AND revoked_at IS NULL"
+            ),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        primary_key=True,
+        default=uuid4,
+    )
+
+    organization_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("organizations.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+
+    email: Mapped[str] = mapped_column(
+        String(320),
+        nullable=False,
+    )
+
+    role: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+    )
+
+    token_hash: Mapped[str] = mapped_column(
+        String(64),
+        nullable=False,
+        unique=True,
+    )
+
+    invited_by_user_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+    )
+
+    accepted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    revoked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )
+
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        onupdate=func.now(),
+    )

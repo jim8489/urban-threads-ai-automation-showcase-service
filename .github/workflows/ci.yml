@@ -1,0 +1,175 @@
+
+name: Platform CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: platform-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  automation-api:
+    name: FastAPI, tests and migrations
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: automation_platform
+          POSTGRES_USER: automation_app
+          POSTGRES_PASSWORD: ci-test-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U automation_app -d automation_platform"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      APP_ENV: development
+      AUTOMATION_DATABASE_URL: postgresql+asyncpg://automation_app:ci-test-password@localhost:5432/automation_platform
+      AUTOMATION_SERVICE_TOKEN: ci-test-automation-service-token-123456789
+      AUTOMATION_CORS_ORIGINS: http://localhost:3000,http://localhost:5173
+
+    defaults:
+      run:
+        working-directory: services/automation-api
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: services/automation-api/pyproject.toml
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+
+      - name: Run tests
+        run: python -m pytest -v
+
+      - name: Run Mypy
+        run: mypy app
+
+      - name: Compile Python
+        run: python -m compileall -q app tests
+
+      - name: Apply migrations
+        run: alembic upgrade head
+
+      - name: Check migration consistency
+        run: alembic check
+
+  urban-threads-api:
+    name: Django commerce API
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: urban_threads
+          POSTGRES_USER: urban_threads_app
+          POSTGRES_PASSWORD: ci-test-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U urban_threads_app -d urban_threads"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      APP_ENV: development
+      DJANGO_DEBUG: "true"
+      DJANGO_SECRET_KEY: ci-only-django-secret-key-not-for-production
+      DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1
+      AUTOMATION_SERVICE_TOKEN: ci-test-automation-service-token-123456789
+      URBAN_DATABASE_URL: postgresql://urban_threads_app:ci-test-password@localhost:5432/urban_threads
+
+    defaults:
+      run:
+        working-directory: services/urban-threads-api
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: services/urban-threads-api/pyproject.toml
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+
+      - name: Django system checks
+        run: python manage.py check
+
+      - name: Django tests
+        run: python -m pytest -v
+
+      - name: Migration consistency
+        run: python manage.py makemigrations --check --dry-run
+
+  frontend:
+    name: Frontend builds
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Automation Console
+            directory: apps/automation-console
+          - name: Urban Threads Storefront
+            directory: apps/urban-threads
+          - name: Chat Widget
+            directory: apps/chat-widget
+
+    defaults:
+      run:
+        working-directory: ${{ matrix.directory }}
+
+    env:
+      NEXT_PUBLIC_AUTOMATION_API_BASE_URL: http://localhost:8000
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: ${{ matrix.directory }}/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build application
+        run: npm run build

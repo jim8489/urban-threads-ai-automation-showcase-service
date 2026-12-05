@@ -85,6 +85,15 @@ def _send_smtp_email(
         raise EmailDeliveryError(
             "The configured email provider rejected the delivery"
         ) from exc
+    if (
+        settings.is_production
+        and settings.smtp_port != 465
+        and not settings.smtp_use_starttls
+    ):
+        raise EmailDeliveryError(
+            "Production SMTP must use implicit TLS on port 465 "
+            "or STARTTLS."
+        )
 
 
 async def send_auth_email(

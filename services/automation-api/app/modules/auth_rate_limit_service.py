@@ -1,3 +1,4 @@
+
 import hashlib
 import hmac
 import math
@@ -22,15 +23,14 @@ class AuthRateLimitExceeded(Exception):
 
 
 def hash_rate_limit_key(scope: str, identifier: str) -> str:
-    """Create a stable keyed hash without storing the raw identifier."""
+    """Create a stable HMAC without storing raw identifiers."""
 
-    secret = settings.service_token.get_secret_value().encode("utf-8")
-    message = f"urban-threads-auth-rate-limit:{scope}:{identifier}".encode(
-        "utf-8"
-    )
+    message = (
+        f"urban-threads-auth-rate-limit:{scope}:{identifier}"
+    ).encode("utf-8")
 
     return hmac.new(
-        secret,
+        settings.rate_limit_hash_key,
         message,
         hashlib.sha256,
     ).hexdigest()
@@ -75,7 +75,7 @@ async def enforce_fixed_window_rate_limit(
 
     dialect = session.get_bind().dialect.name
     statement: Any
-    
+
     if dialect == "postgresql":
         statement = pg_insert(AuthRateLimitBucket).values(**values)
     elif dialect == "sqlite":
@@ -110,15 +110,20 @@ async def enforce_fixed_window_rate_limit(
     result = await session.execute(statement)
     bucket = result.one()
 
+    # Commit rejected attempts too, so requests cannot evade the limit
+    # by repeatedly rolling back their surrounding transaction.
     await session.commit()
 
     request_count = bucket.request_count
-    window_started_at = _normalize_utc(bucket.window_started_at)
+    window_started_at = _normalize_utc(
+        bucket.window_started_at
+    )
 
     if request_count > limit:
-        window_ends_at = window_started_at + timedelta(
-            seconds=window_seconds
+        window_ends_at = (
+            window_started_at + timedelta(seconds=window_seconds)
         )
+
         retry_after = math.ceil(
             (window_ends_at - datetime.now(UTC)).total_seconds()
         )

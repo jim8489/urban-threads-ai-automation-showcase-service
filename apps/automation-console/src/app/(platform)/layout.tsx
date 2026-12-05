@@ -1,7 +1,9 @@
 
 import type { ReactNode } from "react";
 import { Suspense } from "react";
+
 import { AppShell } from "@/components/layout/app-shell";
+import { AuthGuard } from "@/components/auth/auth-guard";
 
 function PlatformFallback() {
   return (
@@ -30,12 +32,14 @@ function PlatformFallback() {
 
 export default function PlatformLayout({
   children,
-}: Readonly<{
+}: {
   children: ReactNode;
-}>) {
+}) {
   return (
     <Suspense fallback={<PlatformFallback />}>
-      <AppShell>{children}</AppShell>
+      <AuthGuard>
+        <AppShell>{children}</AppShell>
+      </AuthGuard>
     </Suspense>
   );
 }

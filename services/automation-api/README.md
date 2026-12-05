@@ -32,7 +32,41 @@ Docs: `http://127.0.0.1:8000/docs`
 - `POST /api/v1/conversations`
 - `POST /api/v1/conversations/{id}/messages`
 - `GET /api/v1/conversations/{id}/messages`
+- `POST /api/v1/auth/register`
+- `POST /api/v1/auth/verify-email`
+- `POST /api/v1/auth/resend-verification`
+- `POST /api/v1/auth/login`
+- `POST /api/v1/auth/forgot-password`
+- `POST /api/v1/auth/reset-password`
+- `POST /api/v1/auth/logout`
+- `GET /api/v1/auth/me`
+- `GET /api/v1/organizations`
+- `POST /api/v1/organizations`
+- `GET /api/v1/organizations/{id}/members`
+- `POST /api/v1/organizations/{id}/invitations`
+- `POST /api/v1/invitations/accept`
+- `GET /api/v1/organizations/{id}/audit-logs`
 
 ## Important security status
+## Current security foundation
 
-This is a local development foundation, not an internet-ready deployment. The Automation API deliberately refuses `APP_ENV=production` until platform authentication, RBAC, and tenant-scoped authorization are implemented. User authentication, RBAC, tenant-scoped authorization, rate limiting, audit trails, idempotency, abuse controls and secret rotation are deliberate next milestones. Do not expose this API publicly or put privileged service credentials in browser code. Tenant ownership checks must be added before production. The Urban Threads catalog adapter is deliberately limited to public product information; private customer/order data is not proxied until identity verification is implemented.
+The Automation API currently provides:
+
+- User registration and email verification
+- Login and logout
+- Password recovery
+- Server-managed hashed sessions
+- Session-bound CSRF protection
+- Persistent authentication rate limits
+- Organization memberships and role helpers
+- Tenant-scoped conversation access
+- Organization invitation and membership APIs
+- Audit-event recording
+
+The API remains a development service. Production mode is intentionally
+blocked while subscription management, tenant-aware integration
+credentials, AI execution controls, deployment security and the
+production-readiness review are completed.
+
+Never expose the backend service token in browser code or give an LLM
+direct database access.
