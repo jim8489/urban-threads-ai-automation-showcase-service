@@ -4,6 +4,8 @@ from contextlib import asynccontextmanager
 from app.api.organizations import router as organization_router
 from app.api.audit import router as audit_router
 from app.api.billing import router as billing_router
+from app.api.integrations import router as integrations_router
+from app.api.webhooks import router as webhooks_router
 
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -45,7 +47,7 @@ if settings.is_production:
 
 app = FastAPI(
     title=settings.app_name,
-    version="0.3.0",
+    version="0.4.0",
     description=(
         "AI automation orchestration API with identity and organization "
         "foundations. Development environment only."
@@ -109,3 +111,5 @@ app.include_router(api_router)
 app.include_router(organization_router)
 app.include_router(audit_router)
 app.include_router(billing_router)
+app.include_router(integrations_router)
+app.include_router(webhooks_router)
