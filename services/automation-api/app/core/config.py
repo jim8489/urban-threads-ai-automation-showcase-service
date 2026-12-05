@@ -1,6 +1,7 @@
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -23,6 +24,92 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",
+    )
+        # Authentication email delivery
+
+    email_delivery_mode: Literal["console", "smtp"] = Field(
+        default="console",
+        validation_alias="AUTH_EMAIL_DELIVERY_MODE",
+    )
+
+    auth_frontend_base_url: str = Field(
+        default="http://localhost:3000",
+        validation_alias="AUTH_FRONTEND_BASE_URL",
+    )
+
+    email_from_address: str = Field(
+        default="no-reply@urban-threads.local",
+        validation_alias="AUTH_EMAIL_FROM_ADDRESS",
+    )
+
+    smtp_host: str | None = Field(
+        default=None,
+        validation_alias="SMTP_HOST",
+    )
+
+    smtp_port: int = Field(
+        default=587,
+        ge=1,
+        le=65535,
+        validation_alias="SMTP_PORT",
+    )
+
+    smtp_username: str | None = Field(
+        default=None,
+        validation_alias="SMTP_USERNAME",
+    )
+
+    smtp_password: SecretStr | None = Field(
+        default=None,
+        validation_alias="SMTP_PASSWORD",
+    )
+
+    smtp_use_starttls: bool = Field(
+        default=True,
+        validation_alias="SMTP_USE_STARTTLS",
+    )
+    auth_registration_email_limit: int = Field(
+        default=3,
+        ge=1,
+        le=1000,
+        validation_alias="AUTH_REGISTRATION_EMAIL_LIMIT",
+    )
+
+    auth_email_action_ip_limit: int = Field(
+        default=20,
+        ge=1,
+        le=1000,
+        validation_alias="AUTH_EMAIL_ACTION_IP_LIMIT",
+    )
+
+    auth_email_action_email_limit: int = Field(
+        default=5,
+        ge=1,
+        le=1000,
+        validation_alias="AUTH_EMAIL_ACTION_EMAIL_LIMIT",
+    )
+
+    auth_email_action_rate_window_seconds: int = Field(
+        default=3600,
+        ge=60,
+        le=86400,
+        validation_alias="AUTH_EMAIL_ACTION_RATE_WINDOW_SECONDS",
+    )
+
+    # Token expiration policies
+
+    auth_email_verification_ttl_seconds: int = Field(
+        default=86400,
+        ge=300,
+        le=604800,
+        validation_alias="AUTH_EMAIL_VERIFICATION_TTL_SECONDS",
+    )
+
+    auth_password_reset_ttl_seconds: int = Field(
+        default=1800,
+        ge=300,
+        le=86400,
+        validation_alias="AUTH_PASSWORD_RESET_TTL_SECONDS",
     )
 
     app_name: str = "Urban Threads Automation API"

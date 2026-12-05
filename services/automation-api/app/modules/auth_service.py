@@ -69,6 +69,8 @@ async def register_user(
         email=email,
         display_name=payload.display_name,
         password_hash=password_hash,
+        is_active=True,
+        email_verified_at=None,
     )
 
     organization = Organization(
@@ -118,8 +120,12 @@ async def authenticate_user(
         stored_hash,
         password,
     )
-
-    if user is None or not user.is_active or not password_valid:
+    if (
+        user is None
+        or not user.is_active
+        or user.email_verified_at is None
+        or not password_valid
+    ):
         raise InvalidCredentials
 
     if password_hash_needs_rehash(user.password_hash):

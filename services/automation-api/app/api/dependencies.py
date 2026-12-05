@@ -63,7 +63,11 @@ async def get_current_identity(
 
     user = await session.get(User, auth_session.user_id)
 
-    if user is None or not user.is_active:
+    if (
+        user is None
+        or not user.is_active
+        or user.email_verified_at is None
+    ):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User account is unavailable",
