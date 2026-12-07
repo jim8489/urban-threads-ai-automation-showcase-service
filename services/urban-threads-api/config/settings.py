@@ -99,10 +99,27 @@ REST_FRAMEWORK = {
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 20,
     "DEFAULT_THROTTLE_CLASSES": ["rest_framework.throttling.AnonRateThrottle"],
-    "DEFAULT_THROTTLE_RATES": {"anon": "120/hour"},
+    "DEFAULT_THROTTLE_RATES": {
+        "anon": "120/hour",
+        "store_checkout": "10/hour",
+        "order_verify_request": "5/hour",
+        "order_verify_confirm": "10/hour",
+    },
 }
 
 AUTOMATION_SERVICE_TOKEN = os.environ.get("AUTOMATION_SERVICE_TOKEN", "")
+
+# Console delivery is deterministic for the synthetic local demo. Configure a
+# real SMTP backend explicitly for a controlled hosted demonstration.
+EMAIL_BACKEND = os.environ.get(
+    "DJANGO_EMAIL_BACKEND",
+    "django.core.mail.backends.console.EmailBackend"
+    if APP_ENV != "production"
+    else "django.core.mail.backends.smtp.EmailBackend",
+)
+DEFAULT_FROM_EMAIL = os.environ.get(
+    "DEFAULT_FROM_EMAIL", "no-reply@urban-threads.example"
+)
 
 SPECTACULAR_SETTINGS = {
     "TITLE": "Urban Threads Business API",

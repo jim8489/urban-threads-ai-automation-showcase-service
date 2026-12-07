@@ -1,69 +1,208 @@
-import Image from "next/image";
 
-export default function Home() {
+import { Suspense } from "react";
+import Link from "next/link";
+import { ProductCard } from "@/components/storefront/product-card";
+import { getProducts, type ProductPage } from "@/lib/store-api";
+
+async function loadProducts(): Promise<ProductPage | null> {
+  try {
+    return await getProducts();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * This component owns the uncached catalogue request.
+ * Its parent Suspense boundary allows the rest of the
+ * homepage to render while the API request is pending.
+ */
+async function FeaturedCollection() {
+  const page = await loadProducts();
+  const products = page?.results ?? [];
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+    <section className="section-wrap collection-section">
+      <div className="section-heading">
+        <div>
+          <p className="eyebrow">Curated for the week</p>
+          <h2 className="section-title">The current collection</h2>
+        </div>
+
+        <Link className="underlined-link" href="/shop">
+          View all products ↗
+        </Link>
+      </div>
+
+      {!page && (
+        <div className="api-state">
+          <strong>Store API not connected</strong>
+          <p>
+            Start the Urban Threads business API and refresh this page.
+            Product cards are loaded from the actual demo catalogue,
+            not hardcoded samples.
           </p>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+      )}
+
+      {page && products.length === 0 && (
+        <div className="api-state">
+          <strong>The catalogue is empty</strong>
+          <p>
+            Run the Django <code>seed_demo</code> command to load
+            synthetic product records.
+          </p>
         </div>
-      </main>
-    </div>
+      )}
+
+      <div className="product-grid">
+        {products.slice(0, 4).map((product, index) => (
+          <ProductCard
+            key={product.id}
+            product={product}
+            index={index}
+          />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function CollectionFallback() {
+  return (
+    <section
+      className="section-wrap collection-section"
+      aria-busy="true"
+    >
+      <div className="section-heading">
+        <div>
+          <p className="eyebrow">Curated for the week</p>
+          <h2 className="section-title">The current collection</h2>
+        </div>
+
+        <Link className="underlined-link" href="/shop">
+          View all products ↗
+        </Link>
+      </div>
+
+      <div className="api-state" role="status">
+        <strong>Loading collection...</strong>
+        <p>Fetching the latest products from Urban Threads.</p>
+      </div>
+    </section>
+  );
+}
+
+export default function HomePage() {
+  return (
+    <>
+      <section className="hero-section">
+        <div className="hero-copy">
+          <p className="eyebrow">
+            The new everyday · Urban Threads
+          </p>
+
+          <h1>
+            Wear what
+            <br />
+            <em>moves you.</em>
+          </h1>
+
+          <p className="hero-description">
+            Considered essentials, easy layers and everyday pieces
+            designed to work with your life.
+          </p>
+
+          <div className="hero-actions">
+            <Link className="button button-light" href="/shop">
+              Explore the collection <span>↗</span>
+            </Link>
+
+            <Link className="hero-text-link" href="/track-order">
+              Track a demo order
+            </Link>
+          </div>
+
+          <div className="hero-footnote">
+            <span className="demo-dot" />
+            Fictional retail environment · Synthetic demo data
+          </div>
+        </div>
+
+        <div
+          className="hero-art"
+          aria-label="Editorial fashion illustration placeholder"
+        >
+          <div className="hero-art-shape hero-art-shape-one" />
+          <div className="hero-art-shape hero-art-shape-two" />
+
+          <div className="hero-art-label">
+            UT / 01
+            <br />
+            DAILY FORM
+          </div>
+
+          <div className="hero-art-caption">
+            A quieter kind
+            <br />
+            of statement.
+          </div>
+        </div>
+      </section>
+
+      <section className="section-wrap category-strip">
+        <div>
+          <p className="eyebrow">Built for your everyday</p>
+          <h2 className="section-title">
+            Less noise. Better pieces.
+          </h2>
+        </div>
+
+        <div className="category-links">
+          <Link href="/shop?search=tee">
+            T-shirts <span>↗</span>
+          </Link>
+
+          <Link href="/shop?search=shirt">
+            Shirts <span>↗</span>
+          </Link>
+
+          <Link href="/shop?search=outerwear">
+            Outerwear <span>↗</span>
+          </Link>
+
+          <Link href="/shop?search=denim">
+            Bottoms <span>↗</span>
+          </Link>
+        </div>
+      </section>
+
+      <Suspense fallback={<CollectionFallback />}>
+        <FeaturedCollection />
+      </Suspense>
+
+      <section className="editorial-banner">
+        <div>
+          <p className="eyebrow">
+            The Urban Threads point of view
+          </p>
+
+          <h2>
+            Make room for
+            <br />
+            <em>what matters.</em>
+          </h2>
+        </div>
+
+        <p>
+          Good design earns its place. We start with useful shapes,
+          comfortable fabrics and details that do not need to shout.
+        </p>
+
+        <Link href="/shop" className="button button-dark">
+          Find your fit
+        </Link>
+      </section>
+    </>
   );
 }

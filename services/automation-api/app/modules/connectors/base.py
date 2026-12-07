@@ -24,8 +24,11 @@ class IntegrationConnector(Protocol):
     async def health_check(self) -> dict[str, Any]: ...
     async def list_products(self, search: str | None = None) -> UrbanThreadsProductPage: ...
     async def find_customers(self, search: str) -> list[NormalizedCustomer]: ...
+    async def find_orders(self, search: str) -> list[NormalizedOrder]: ...
     async def get_order(self, order_id: str) -> NormalizedOrder: ...
     async def create_support_ticket(self, payload: SupportTicketCreate) -> SupportTicketResult: ...
+    async def request_order_verification(self, order_number: str, email: str) -> None: ...
+    async def verify_order_verification(self, order_number: str, email: str, code: str) -> NormalizedOrder: ...
     async def aclose(self) -> None: ...
 
 
@@ -195,8 +198,19 @@ class BaseHttpConnector:
     async def find_customers(self, search: str) -> list[NormalizedCustomer]:
         raise NotImplementedError
 
+    async def find_orders(self, search: str) -> list[NormalizedOrder]:
+        raise NotImplementedError
+
     async def get_order(self, order_id: str) -> NormalizedOrder:
         raise NotImplementedError
 
     async def create_support_ticket(self, payload: SupportTicketCreate) -> SupportTicketResult:
+        raise NotImplementedError
+
+    async def request_order_verification(self, order_number: str, email: str) -> None:
+        raise NotImplementedError
+
+    async def verify_order_verification(
+        self, order_number: str, email: str, code: str
+    ) -> NormalizedOrder:
         raise NotImplementedError

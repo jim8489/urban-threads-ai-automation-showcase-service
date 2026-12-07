@@ -103,6 +103,9 @@ class Order(TimeStampedModel):
     total = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0"))
     shipping_city = models.CharField(max_length=100, blank=True)
     tracking_reference = models.CharField(max_length=100, blank=True)
+    payment_status = models.CharField(max_length=24, default="demo_pending")
+    idempotency_key = models.CharField(max_length=128, unique=True, null=True, blank=True)
+    idempotency_payload_hash = models.CharField(max_length=64, null=True, blank=True)
 
     class Meta:
         ordering = ["-created_at"]
@@ -131,3 +134,26 @@ class SupportTicket(TimeStampedModel):
     description = models.TextField()
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.OPEN)
     source = models.CharField(max_length=30, default="web_chat")
+
+
+class OrderVerificationChallenge(models.Model):
+    """Hashed, expiring and single-use email verification challenge."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    order = models.ForeignKey(
+        Order, on_delete=models.CASCADE, related_name="verification_challenges"
+    )
+    email_hash = models.CharField(max_length=64)
+    code_hash = models.CharField(max_length=64)
+    expires_at = models.DateTimeField()
+    attempt_count = models.PositiveSmallIntegerField(default=0)
+    consumed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [
+            models.Index(
+                fields=["order", "email_hash", "created_at"],
+                name="commerce_ord_verif_7ec1a1_idx",
+            )
+        ]

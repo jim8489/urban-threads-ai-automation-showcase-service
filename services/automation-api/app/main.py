@@ -6,6 +6,7 @@ from app.api.audit import router as audit_router
 from app.api.billing import router as billing_router
 from app.api.integrations import router as integrations_router
 from app.api.webhooks import router as webhooks_router
+from app.api.ai import router as ai_router
 
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -17,6 +18,7 @@ from app.api.v1 import router as api_router
 from app.core.config import settings
 from app.db.session import engine
 from app.modules.urban_threads_client import UrbanThreadsClient
+from app.modules.widget_cors import WidgetCorsMiddleware
 
 
 @asynccontextmanager
@@ -47,7 +49,7 @@ if settings.is_production:
 
 app = FastAPI(
     title=settings.app_name,
-    version="0.4.0",
+    version="0.5.0",
     description=(
         "AI automation orchestration API with identity and organization "
         "foundations. Development environment only."
@@ -79,6 +81,10 @@ app.add_middleware(
         "X-CSRF-Token",
     ],
 )
+
+
+# Widget origins are checked against each tenant's exact registered origin list.
+app.add_middleware(WidgetCorsMiddleware)
 
 
 @app.middleware("http")
@@ -113,3 +119,4 @@ app.include_router(audit_router)
 app.include_router(billing_router)
 app.include_router(integrations_router)
 app.include_router(webhooks_router)
+app.include_router(ai_router)

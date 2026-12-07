@@ -59,3 +59,11 @@ provider adapters and are not implied by the generic adapter.
 Connector responses are streamed and capped at 2 MiB. OAuth token responses are
 capped at 64 KiB. Redirects are rejected, environment proxy variables are not
 trusted, and only GET operations are retried automatically.
+
+## M5 order-search extension
+
+The connector contract also supports `GET /api/v1/orders/?search=<term>` for a
+paginated order list. Each result includes `id`, `order_number`, `status`, `currency`,
+`total`, a `customer` object with `id` and `email`, optional `tracking_reference`,
+and `items`. The Automation API still performs an exact order-number and checkout
+email match before disclosing order details to a visitor.

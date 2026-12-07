@@ -199,6 +199,40 @@ class Settings(BaseSettings):
         validation_alias="WEBHOOK_PAYLOAD_RETENTION_DAYS",
     )
 
+    # M5 AI provider: operator-managed, never tenant-configurable.
+    ai_llm_base_url: str = Field(
+        default="http://127.0.0.1:11434/v1",
+        validation_alias="AI_LLM_BASE_URL",
+    )
+    ai_llm_model: str = Field(
+        default="qwen2.5:3b", min_length=1, max_length=160,
+        validation_alias="AI_LLM_MODEL",
+    )
+    ai_llm_api_key: SecretStr | None = Field(
+        default=None, validation_alias="AI_LLM_API_KEY",
+    )
+    ai_llm_timeout_seconds: float = Field(
+        default=25.0, ge=3.0, le=90.0,
+        validation_alias="AI_LLM_TIMEOUT_SECONDS",
+    )
+    ai_llm_max_tokens: int = Field(
+        default=768, ge=128, le=4096,
+        validation_alias="AI_LLM_MAX_TOKENS",
+    )
+    ai_widget_session_limit_per_minute: int = Field(
+        default=12, ge=1, le=100,
+        validation_alias="AI_WIDGET_SESSION_LIMIT_PER_MINUTE",
+    )
+    ai_widget_message_limit_per_minute: int = Field(
+        default=30, ge=1, le=300,
+        validation_alias="AI_WIDGET_MESSAGE_LIMIT_PER_MINUTE",
+    )
+    ai_widget_session_ttl_seconds: int = Field(
+        default=86400, ge=300, le=604800,
+        validation_alias="AI_WIDGET_SESSION_TTL_SECONDS",
+    )
+
+
     auth_session_ttl_seconds: int = Field(
         default=43200,
         ge=900,

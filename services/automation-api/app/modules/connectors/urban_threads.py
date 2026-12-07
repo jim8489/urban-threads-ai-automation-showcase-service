@@ -4,7 +4,7 @@ from urllib.parse import quote
 
 from pydantic import ValidationError
 
-from app.modules.connector_schemas import NormalizedCustomer, NormalizedOrder, SupportTicketCreate, SupportTicketResult
+from app.modules.connector_schemas import NormalizedCustomer, NormalizedOrder, SupportTicketCreate, SupportTicketResult, normalized_verified_order
 from app.modules.connectors.base import BaseHttpConnector, ConnectorError
 from app.modules.integration_schemas import UrbanThreadsProductPage
 
@@ -26,6 +26,36 @@ class UrbanThreadsConnector(BaseHttpConnector):
             return UrbanThreadsProductPage.model_validate(data)
         except (ValidationError, ValueError) as exc:
             raise ConnectorError("product_contract_invalid", "Urban Threads returned an invalid product catalog.") from exc
+
+    async def find_orders(self, search: str) -> list[NormalizedOrder]:
+        if not search or len(search) > 100:
+            raise ConnectorError("invalid_order_search", "The order search is invalid.")
+        data = await self._request_json(
+            "GET", "/api/v1/orders/", params={"search": search}
+        )
+        results = data.get("results") if isinstance(data, dict) else None
+        if not isinstance(results, list):
+            raise ConnectorError("order_contract_invalid", "Urban Threads returned an invalid order search response.")
+        normalized: list[NormalizedOrder] = []
+        for item in results:
+            if not isinstance(item, dict):
+                raise ConnectorError("order_contract_invalid", "Urban Threads returned an invalid order record.")
+            customer = item.get("customer") or {}
+            if not isinstance(customer, dict):
+                customer = {}
+            try:
+                normalized.append(NormalizedOrder(
+                    external_id=str(item["id"]), order_number=str(item["order_number"]),
+                    status=str(item["status"]), currency=str(item["currency"]),
+                    total=item["total"],
+                    customer_id=str(customer.get("id")) if customer.get("id") else None,
+                    customer_email=customer.get("email"),
+                    items=item.get("items") or [],
+                    tracking_reference=item.get("tracking_reference"),
+                ))
+            except (KeyError, TypeError, ValidationError) as exc:
+                raise ConnectorError("order_contract_invalid", "Urban Threads returned an invalid order record.") from exc
+        return normalized
 
     async def find_customers(self, search: str) -> list[NormalizedCustomer]:
         data = await self._request_json("GET", "/api/v1/customers/", params={"search": search})
@@ -54,9 +84,31 @@ class UrbanThreadsConnector(BaseHttpConnector):
                 status=str(data["status"]), currency=str(data["currency"]),
                 total=data["total"], customer_id=str(customer.get("id")) if customer.get("id") else None,
                 customer_email=customer.get("email"), items=data.get("items") or [],
+                tracking_reference=data.get("tracking_reference"),
             )
         except (KeyError, TypeError, ValidationError) as exc:
             raise ConnectorError("order_contract_invalid", "Urban Threads returned an invalid order record.") from exc
+
+    async def request_order_verification(self, order_number: str, email: str) -> None:
+        await self._request_json(
+            "POST", "/api/v1/store/orders/verification/request/",
+            json_body={"order_number": order_number, "email": email},
+        )
+
+    async def verify_order_verification(
+        self, order_number: str, email: str, code: str
+    ) -> NormalizedOrder:
+        data = await self._request_json(
+            "POST", "/api/v1/store/orders/verification/confirm/",
+            json_body={"order_number": order_number, "email": email, "code": code},
+        )
+        try:
+            return normalized_verified_order(data, email)
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ConnectorError(
+                "verified_order_contract_invalid",
+                "Urban Threads returned an invalid verified order response.",
+            ) from exc
 
     async def create_support_ticket(self, payload: SupportTicketCreate) -> SupportTicketResult:
         data: Any = await self._request_json(

@@ -12,7 +12,7 @@ import httpx
 
 from pydantic import ValidationError
 
-from app.modules.connector_schemas import NormalizedCustomer, NormalizedOrder, SupportTicketCreate, SupportTicketResult
+from app.modules.connector_schemas import NormalizedCustomer, NormalizedOrder, SupportTicketCreate, SupportTicketResult, normalized_verified_order
 from app.modules.connectors.base import BaseHttpConnector, ConnectorError
 from app.modules.integration_schemas import UrbanThreadsProductPage
 from app.modules.integration_service import validate_base_url
@@ -22,6 +22,8 @@ _DEFAULT_PATHS = {
     "health": "/health/ready", "products": "/api/v1/products/",
     "customers": "/api/v1/customers/", "orders": "/api/v1/orders/",
     "tickets": "/api/v1/tickets/",
+    "order_verification_request": "/api/v1/store/orders/verification/request/",
+    "order_verification_confirm": "/api/v1/store/orders/verification/confirm/",
 }
 
 
@@ -174,6 +176,36 @@ class CustomRestConnector(BaseHttpConnector):
         except (KeyError, TypeError, ValidationError) as exc:
             raise ConnectorError("customer_contract_invalid", "The connected REST API returned an invalid customer record.") from exc
 
+    async def find_orders(self, search: str) -> list[NormalizedOrder]:
+        if not search or len(search) > 100:
+            raise ConnectorError("invalid_order_search", "The order search is invalid.")
+        data = await self._request_json(
+            "GET", self._path("orders"), params={"search": search}
+        )
+        results = data.get("results") if isinstance(data, dict) else None
+        if not isinstance(results, list):
+            raise ConnectorError("order_contract_invalid", "The connected REST API returned an invalid order search response.")
+        normalized: list[NormalizedOrder] = []
+        for item in results:
+            if not isinstance(item, dict):
+                raise ConnectorError("order_contract_invalid", "The connected REST API returned an invalid order record.")
+            customer = item.get("customer") or {}
+            if not isinstance(customer, dict):
+                customer = {}
+            try:
+                normalized.append(NormalizedOrder(
+                    external_id=str(item["id"]), order_number=str(item["order_number"]),
+                    status=str(item["status"]), currency=str(item["currency"]),
+                    total=item["total"],
+                    customer_id=str(customer.get("id")) if customer.get("id") else None,
+                    customer_email=customer.get("email"),
+                    items=item.get("items") or [],
+                    tracking_reference=item.get("tracking_reference"),
+                ))
+            except (KeyError, TypeError, ValidationError) as exc:
+                raise ConnectorError("order_contract_invalid", "The connected REST API returned an invalid order record.") from exc
+        return normalized
+
     async def get_order(self, order_id: str) -> NormalizedOrder:
         if not order_id or len(order_id) > 100:
             raise ConnectorError("invalid_order_id", "The order identifier is invalid.")
@@ -185,9 +217,31 @@ class CustomRestConnector(BaseHttpConnector):
                 status=str(data["status"]), currency=str(data["currency"]), total=data["total"],
                 customer_id=str(customer.get("id")) if customer.get("id") else None,
                 customer_email=customer.get("email"), items=data.get("items") or [],
+                tracking_reference=data.get("tracking_reference"),
             )
         except (KeyError, TypeError, ValidationError) as exc:
             raise ConnectorError("order_contract_invalid", "The connected REST API returned an invalid order record.") from exc
+
+    async def request_order_verification(self, order_number: str, email: str) -> None:
+        await self._request_json(
+            "POST", self._path("order_verification_request"),
+            json_body={"order_number": order_number, "email": email},
+        )
+
+    async def verify_order_verification(
+        self, order_number: str, email: str, code: str
+    ) -> NormalizedOrder:
+        data = await self._request_json(
+            "POST", self._path("order_verification_confirm"),
+            json_body={"order_number": order_number, "email": email, "code": code},
+        )
+        try:
+            return normalized_verified_order(data, email)
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ConnectorError(
+                "verified_order_contract_invalid",
+                "The connected REST API returned an invalid verified order response.",
+            ) from exc
 
     async def create_support_ticket(self, payload: SupportTicketCreate) -> SupportTicketResult:
         data: Any = await self._request_json("POST", self._path("tickets"), json_body={

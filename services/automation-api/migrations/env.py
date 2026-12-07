@@ -12,6 +12,7 @@ from app.db.base import Base
 from app.modules import (
     billing_models,
     identity_models,
+    ai_models,
     integration_models,
     models,
 )  # noqa: F401

@@ -70,3 +70,19 @@ production-readiness review are completed.
 
 Never expose the backend service token in browser code or give an LLM
 direct database access.
+
+## M5 — AI support and knowledge automation
+
+M5 adds tenant-scoped AI settings, text knowledge indexing and BM25-style retrieval,
+commerce product/order/customer lookups through the M4 connector, verified order
+status disclosure, customer-verified support-ticket approval, human handoff and
+agent replies, visitor widget sessions, usage metering and approval audit trails.
+
+The AI provider is operator-configured through `AI_LLM_*` environment variables.
+The default is Ollama with an OpenAI-compatible endpoint; remote providers must use
+HTTPS. The model has no function-calling access or direct database access. Order
+information requires exact order-number and checkout-email matching. Support ticket
+creation requires owner/admin approval and is metered before execution.
+
+See `docs/ai/M5_OPERATIONS.md` and `docs/ai/M6_WIDGET_API_CONTRACT.md` for setup,
+security controls and the M6 frontend integration contract.

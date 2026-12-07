@@ -34,3 +34,14 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+<!-- M6 ADDENDUM: 907f4b70ca49 -->
+## M6 — Storefront and customer experience
+
+M6 adds the public storefront catalogue, product detail, local cart, synthetic checkout, and order tracking with a single-use email verification code.
+
+Run `python manage.py migrate` and `python manage.py seed_demo` in this service before using the storefront. The checkout endpoint calculates prices and reserves inventory inside a database transaction. It records `demo_pending`; it never contacts a payment gateway.
+
+For local email verification, Django uses the console email backend by default. A one-time code is printed in the Django server output. It expires after ten minutes and can be used once.
+
+See `M6_STOREFRONT.md` for frontend configuration and page details. The installer adds this reference file to the storefront app.

@@ -84,13 +84,18 @@ def validate_base_url(value: str, *, allow_path: bool = False) -> str:
     except ValueError:
         address = None
     local = host in local_names and not settings.is_production
+    development_allowlisted_host = (
+        not settings.is_production and host in settings.integration_allowed_hosts
+    )
     if address is not None and not address.is_global and not local:
         raise IntegrationConfigurationError("Private, loopback and link-local IP destinations are not permitted.")
     if settings.is_production and host in local_names:
         raise IntegrationConfigurationError("Localhost destinations are not permitted in production.")
-    if parsed.scheme.lower() != "https" and not (parsed.scheme.lower() == "http" and local):
+    if parsed.scheme.lower() != "https" and not (
+        parsed.scheme.lower() == "http" and development_allowlisted_host
+    ):
         raise IntegrationConfigurationError("HTTPS is required; HTTP is allowed only for local development.")
-    if port is not None and not local and port != 443:
+    if port is not None and not development_allowlisted_host and port != 443:
         raise IntegrationConfigurationError("Only the standard HTTPS port is allowed for remote integrations.")
     return value.strip().rstrip("/")
 
@@ -371,7 +376,8 @@ def validate_provider_config(provider: str, config: dict[str, object]) -> None:
         raise IntegrationConfigurationError("The API-key header name is reserved.")
 
     paths = config.get("paths", {})
-    allowed_paths = {"health", "products", "customers", "orders", "tickets"}
+    allowed_paths = {"health", "products", "customers", "orders", "tickets",
+                     "order_verification_request", "order_verification_confirm"}
     if not isinstance(paths, dict) or set(paths) - allowed_paths:
         raise IntegrationConfigurationError("Custom REST endpoint paths are invalid.")
     for path in paths.values():

@@ -33,3 +33,14 @@ The `seed_demo` management command creates deterministic synthetic categories, p
 ## Security notes
 
 Public catalog endpoints expose only active product data. Customer and order endpoints require a backend-only shared service token; never expose this token in browser JavaScript. This is a local demo foundation, not complete customer authentication or production commerce. Before public deployment, add end-user identity verification, object-level authorization, audited write workflows, stricter throttling, secret rotation, webhook signing, and tests for cross-customer access.
+
+<!-- M6 ADDENDUM: c17cf1d38d71 -->
+## M6 public storefront endpoints
+
+- `GET /api/v1/store/products/` — active synthetic product catalogue with search and category filters
+- `GET /api/v1/store/products/{slug}/` — public product details and available stock
+- `POST /api/v1/store/orders/demo/` — idempotent synthetic checkout; requires `Idempotency-Key`
+- `POST /api/v1/store/orders/verification/request/` — request a one-time code to the checkout email
+- `POST /api/v1/store/orders/verification/confirm/` — consume the six-digit code and return a minimal verified-order view
+
+The public storefront does not receive the backend service token. Order details are not disclosed by order number and email alone. In development, the console email backend prints the verification code to the Django process output. Payments, stock reservations and shipping information are synthetic; no live payment or courier service is contacted.
