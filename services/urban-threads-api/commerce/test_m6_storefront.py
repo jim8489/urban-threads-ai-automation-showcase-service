@@ -22,7 +22,10 @@ def storefront_catalog(db):
         status=Product.Status.ACTIVE,
     )
     inventory = Inventory.objects.create(
-        product=product, quantity_on_hand=10, quantity_reserved=2, reorder_level=3,
+        product=product,
+        quantity_on_hand=10,
+        quantity_reserved=2,
+        reorder_level=3,
     )
     return product, inventory
 
@@ -75,11 +78,23 @@ def test_demo_checkout_is_idempotent(storefront_catalog):
     product, inventory = storefront_catalog
     client = APIClient()
     payload = {
-        "email": "buyer@example.test", "first_name": "Demo", "shipping_city": "Dhaka",
+        "email": "buyer@example.test",
+        "first_name": "Demo",
+        "shipping_city": "Dhaka",
         "items": [{"product_id": str(product.id), "quantity": 1}],
     }
-    first = client.post("/api/v1/store/orders/demo/", payload, format="json", HTTP_IDEMPOTENCY_KEY="m6-idempotency-0001")
-    second = client.post("/api/v1/store/orders/demo/", payload, format="json", HTTP_IDEMPOTENCY_KEY="m6-idempotency-0001")
+    first = client.post(
+        "/api/v1/store/orders/demo/",
+        payload,
+        format="json",
+        HTTP_IDEMPOTENCY_KEY="m6-idempotency-0001",
+    )
+    second = client.post(
+        "/api/v1/store/orders/demo/",
+        payload,
+        format="json",
+        HTTP_IDEMPOTENCY_KEY="m6-idempotency-0001",
+    )
     assert first.status_code == 201
     assert second.status_code == 200
     assert first.data["order_number"] == second.data["order_number"]
@@ -94,7 +109,9 @@ def test_demo_checkout_rejects_insufficient_stock(storefront_catalog):
     response = APIClient().post(
         "/api/v1/store/orders/demo/",
         {
-            "email": "buyer@example.test", "first_name": "Demo", "shipping_city": "Dhaka",
+            "email": "buyer@example.test",
+            "first_name": "Demo",
+            "shipping_city": "Dhaka",
             "items": [{"product_id": str(product.id), "quantity": 20}],
         },
         format="json",
@@ -109,18 +126,26 @@ def test_order_verification_is_one_time_and_returns_minimal_order(storefront_cat
     product, _inventory = storefront_catalog
     customer = Customer.objects.create(email="buyer@example.test", first_name="Demo")
     order = Order.objects.create(
-        order_number="UT-M6-VERIFY-1", customer=customer, currency="BDT",
-        subtotal="650.00", shipping_fee="80.00", total="730.00", status="shipped",
-        tracking_reference="DEMO-TRACK-1", payment_status="demo_pending",
+        order_number="UT-M6-VERIFY-1",
+        customer=customer,
+        currency="BDT",
+        subtotal="650.00",
+        shipping_fee="80.00",
+        total="730.00",
+        status="shipped",
+        tracking_reference="DEMO-TRACK-1",
+        payment_status="demo_pending",
     )
     from commerce.models import OrderItem
+
     OrderItem.objects.create(order=order, product=product, quantity=1, unit_price="650.00")
 
     with override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend"):
         client = APIClient()
         requested = client.post(
             "/api/v1/store/orders/verification/request/",
-            {"order_number": order.order_number, "email": customer.email}, format="json",
+            {"order_number": order.order_number, "email": customer.email},
+            format="json",
         )
         assert requested.status_code == 202
         assert len(mail.outbox) == 1
@@ -130,7 +155,8 @@ def test_order_verification_is_one_time_and_returns_minimal_order(storefront_cat
 
         verified = client.post(
             "/api/v1/store/orders/verification/confirm/",
-            {"order_number": order.order_number, "email": customer.email, "code": code}, format="json",
+            {"order_number": order.order_number, "email": customer.email, "code": code},
+            format="json",
         )
         assert verified.status_code == 200
         assert verified.data["order_number"] == order.order_number
@@ -138,7 +164,8 @@ def test_order_verification_is_one_time_and_returns_minimal_order(storefront_cat
 
         replay = client.post(
             "/api/v1/store/orders/verification/confirm/",
-            {"order_number": order.order_number, "email": customer.email, "code": code}, format="json",
+            {"order_number": order.order_number, "email": customer.email, "code": code},
+            format="json",
         )
         assert replay.status_code == 400
 
@@ -161,15 +188,25 @@ def test_demo_checkout_rejects_reusing_an_idempotency_key_for_different_payload(
     headers = {"HTTP_IDEMPOTENCY_KEY": "m6-idempotency-mismatch-001"}
     first = client.post(
         "/api/v1/store/orders/demo/",
-        {"email": "buyer@example.test", "first_name": "Demo", "shipping_city": "Dhaka",
-         "items": [{"product_id": str(product.id), "quantity": 1}]},
-        format="json", **headers,
+        {
+            "email": "buyer@example.test",
+            "first_name": "Demo",
+            "shipping_city": "Dhaka",
+            "items": [{"product_id": str(product.id), "quantity": 1}],
+        },
+        format="json",
+        **headers,
     )
     second = client.post(
         "/api/v1/store/orders/demo/",
-        {"email": "another@example.test", "first_name": "Other", "shipping_city": "Rangpur",
-         "items": [{"product_id": str(product.id), "quantity": 2}]},
-        format="json", **headers,
+        {
+            "email": "another@example.test",
+            "first_name": "Other",
+            "shipping_city": "Rangpur",
+            "items": [{"product_id": str(product.id), "quantity": 2}],
+        },
+        format="json",
+        **headers,
     )
     assert first.status_code == 201
     assert second.status_code == 409
@@ -180,7 +217,9 @@ def test_demo_checkout_rejects_reusing_an_idempotency_key_for_different_payload(
 def test_demo_checkout_does_not_overwrite_existing_customer_profile(storefront_catalog):
     product, _inventory = storefront_catalog
     customer = Customer.objects.create(
-        email="buyer@example.test", first_name="Original", last_name="Customer",
+        email="buyer@example.test",
+        first_name="Original",
+        last_name="Customer",
     )
     response = APIClient().post(
         "/api/v1/store/orders/demo/",

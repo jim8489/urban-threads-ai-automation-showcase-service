@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Activity,
+  Users,
   BarChart3,
   Bell,
   BookOpen,
@@ -19,6 +20,7 @@ import {
   Menu,
   MessageSquare,
   PlugZap,
+  Package,
   Search,
   Settings2,
   ShieldCheck,
@@ -64,6 +66,11 @@ const navigationGroups: NavGroup[] = [
         icon: MessageSquare,
       },
       {
+        label: "CRM leads",
+        href: "/leads",
+        icon: Users,
+      },
+      {
         label: "AI assistants",
         href: "/assistants",
         icon: Bot,
@@ -84,6 +91,11 @@ const navigationGroups: NavGroup[] = [
         icon: Sparkles,
       },
       {
+        label: "Approvals",
+        href: "/approvals",
+        icon: ShieldCheck,
+      },
+      {
         label: "Knowledge bases",
         href: "/knowledge",
         icon: BookOpen,
@@ -101,6 +113,16 @@ const navigationGroups: NavGroup[] = [
       {
         label: "Integrations",
         href: "/integrations",
+        icon: PlugZap,
+      },
+      {
+        label: "Shipping",
+        href: "/shipping",
+        icon: Package,
+      },
+      {
+        label: "Webhooks",
+        href: "/webhooks",
         icon: PlugZap,
       },
       {

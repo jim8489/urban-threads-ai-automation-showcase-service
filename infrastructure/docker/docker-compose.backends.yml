@@ -3,6 +3,71 @@
 # docker compose -f docker-compose.yml -f infrastructure/docker/docker-compose.backends.yml up -d --build
 
 services:
+  automation-workflow-worker:
+    build:
+      context: ./services/automation-api
+    env_file: ./.env
+    environment:
+      APP_ENV: development
+      AUTOMATION_DATABASE_URL: postgresql+asyncpg://${AUTOMATION_POSTGRES_USER}:${AUTOMATION_POSTGRES_PASSWORD}@automation-db:5432/${AUTOMATION_POSTGRES_DB}
+      URBAN_THREADS_API_BASE_URL: http://urban-threads-api:8001
+    command: ["python", "-m", "app.workflow_worker"]
+    depends_on:
+      automation-db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  automation-webhook-worker:
+    build:
+      context: ./services/automation-api
+    env_file: ./.env
+    environment:
+      APP_ENV: development
+      AUTOMATION_DATABASE_URL: postgresql+asyncpg://${AUTOMATION_POSTGRES_USER}:${AUTOMATION_POSTGRES_PASSWORD}@automation-db:5432/${AUTOMATION_POSTGRES_DB}
+      URBAN_THREADS_API_BASE_URL: http://urban-threads-api:8001
+    command: ["python", "-m", "app.webhook_worker"]
+    depends_on:
+      automation-db:
+        condition: service_healthy
+      urban-threads-api:
+        condition: service_started
+    restart: unless-stopped
+
+  automation-crm-sync-worker:
+    build:
+      context: ./services/automation-api
+    env_file: ./.env
+    environment:
+      APP_ENV: development
+      AUTOMATION_DATABASE_URL: postgresql+asyncpg://${AUTOMATION_POSTGRES_USER}:${AUTOMATION_POSTGRES_PASSWORD}@automation-db:5432/${AUTOMATION_POSTGRES_DB}
+      URBAN_THREADS_API_BASE_URL: http://urban-threads-api:8001
+    command: ["python", "-m", "app.m8_worker"]
+    depends_on:
+      automation-db:
+        condition: service_healthy
+      urban-threads-api:
+        condition: service_started
+    restart: unless-stopped
+
+  urban-threads-outbox-worker:
+    build:
+      context: ./services/urban-threads-api
+    env_file: ./.env
+    environment:
+      APP_ENV: development
+      DJANGO_DEBUG: "true"
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Set DJANGO_SECRET_KEY in the root .env file}
+      AUTOMATION_SERVICE_TOKEN: ${AUTOMATION_SERVICE_TOKEN:?Set AUTOMATION_SERVICE_TOKEN in the root .env file}
+      URBAN_DATABASE_URL: postgresql://${URBAN_POSTGRES_USER}:${URBAN_POSTGRES_PASSWORD}@urban-threads-db:5432/${URBAN_POSTGRES_DB}
+      DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,urban-threads-api
+    command: ["python", "manage.py", "dispatch_business_outbox", "--interval", "5"]
+    depends_on:
+      urban-threads-db:
+        condition: service_healthy
+      automation-api:
+        condition: service_started
+    restart: unless-stopped
+
   automation-api:
     build:
       context: ./services/automation-api

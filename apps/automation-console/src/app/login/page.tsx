@@ -1,4 +1,3 @@
-
 "use client";
 
 import { Suspense, useState, type FormEvent } from "react";
@@ -34,18 +33,13 @@ function LoginForm() {
 
       const requestedNext = searchParams.get("next");
       const next =
-        requestedNext?.startsWith("/") &&
-        !requestedNext.startsWith("//")
+        requestedNext?.startsWith("/") && !requestedNext.startsWith("//")
           ? requestedNext
           : "/overview";
 
       router.replace(next);
     } catch (err) {
-      setError(
-        err instanceof ApiError
-          ? err.message
-          : "Unable to sign in.",
-      );
+      setError(err instanceof ApiError ? err.message : "Unable to sign in.");
     } finally {
       setSubmitting(false);
     }
@@ -88,17 +82,13 @@ function LoginForm() {
 
         <AuthError message={error} />
 
-        <button
-          type="submit"
-          disabled={submitting}
-          className={authButtonClass}
-        >
+        <button type="submit" disabled={submitting} className={authButtonClass}>
           {submitting ? "Signing in..." : "Sign in"}
         </button>
       </form>
 
       <p className="mt-6 text-center text-xs text-[#829089]">
-        Don't have an account?{" "}
+        Don&apos;t have an account?{" "}
         <Link
           href="/register"
           className="font-semibold text-[#34775d] hover:underline"

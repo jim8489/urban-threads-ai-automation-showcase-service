@@ -1,6 +1,13 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import type { StorefrontProduct } from "@/lib/store-api";
 
 export type CartLine = {
@@ -34,24 +41,28 @@ function readCart(): CartLine[] {
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter((item): item is CartLine => {
-      if (typeof item !== "object" || item === null) return false;
-      const candidate = item as Partial<CartLine>;
-      return typeof candidate.product_id === "string" &&
-        typeof candidate.slug === "string" &&
-        typeof candidate.name === "string" &&
-        typeof candidate.price === "string" &&
-        typeof candidate.currency === "string" &&
-        typeof candidate.image_url === "string" &&
-        typeof candidate.available_quantity === "number" &&
-        Number.isInteger(candidate.available_quantity) &&
-        candidate.available_quantity >= 0 &&
-        typeof candidate.quantity === "number" &&
-        Number.isInteger(candidate.quantity) &&
-        candidate.quantity > 0 &&
-        candidate.quantity <= 20 &&
-        candidate.quantity <= candidate.available_quantity;
-    }).slice(0, 30);
+    return parsed
+      .filter((item): item is CartLine => {
+        if (typeof item !== "object" || item === null) return false;
+        const candidate = item as Partial<CartLine>;
+        return (
+          typeof candidate.product_id === "string" &&
+          typeof candidate.slug === "string" &&
+          typeof candidate.name === "string" &&
+          typeof candidate.price === "string" &&
+          typeof candidate.currency === "string" &&
+          typeof candidate.image_url === "string" &&
+          typeof candidate.available_quantity === "number" &&
+          Number.isInteger(candidate.available_quantity) &&
+          candidate.available_quantity >= 0 &&
+          typeof candidate.quantity === "number" &&
+          Number.isInteger(candidate.quantity) &&
+          candidate.quantity > 0 &&
+          candidate.quantity <= 20 &&
+          candidate.quantity <= candidate.available_quantity
+        );
+      })
+      .slice(0, 30);
   } catch {
     return [];
   }
@@ -61,7 +72,9 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<CartLine[]>([]);
   const [ready, setReady] = useState(false);
 
+  // Intentional client-side hydration: localStorage is unavailable during SSR.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- avoids server/client cart hydration mismatch.
     setItems(readCart());
     setReady(true);
   }, []);
@@ -77,48 +90,78 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         if (product.available_quantity < 1) {
           return current.filter((line) => line.product_id !== product.id);
         }
-        return current.map((line) => line.product_id === product.id
-          ? { ...line, available_quantity: product.available_quantity, quantity: Math.min(line.quantity + 1, Math.min(20, product.available_quantity)) }
-          : line);
+        return current.map((line) =>
+          line.product_id === product.id
+            ? {
+                ...line,
+                available_quantity: product.available_quantity,
+                quantity: Math.min(
+                  line.quantity + 1,
+                  Math.min(20, product.available_quantity),
+                ),
+              }
+            : line,
+        );
       }
       if (product.available_quantity < 1) return current;
-      return [...current, {
-        product_id: product.id,
-        slug: product.slug,
-        name: product.name,
-        price: String(product.price),
-        currency: product.currency,
-        image_url: product.image_url ?? "",
-        available_quantity: product.available_quantity,
-        quantity: 1,
-      }];
+      return [
+        ...current,
+        {
+          product_id: product.id,
+          slug: product.slug,
+          name: product.name,
+          price: String(product.price),
+          currency: product.currency,
+          image_url: product.image_url ?? "",
+          available_quantity: product.available_quantity,
+          quantity: 1,
+        },
+      ];
     });
   }, []);
 
   const setQuantity = useCallback((productId: string, quantity: number) => {
-    setItems((current) => current.flatMap((line) => {
-      if (line.product_id !== productId) return [line];
-      if (quantity <= 0 || line.available_quantity < 1) return [];
-      return [{ ...line, quantity: Math.max(1, Math.min(20, line.available_quantity, Math.floor(quantity))) }];
-    }));
+    setItems((current) =>
+      current.flatMap((line) => {
+        if (line.product_id !== productId) return [line];
+        if (quantity <= 0 || line.available_quantity < 1) return [];
+        return [
+          {
+            ...line,
+            quantity: Math.max(
+              1,
+              Math.min(20, line.available_quantity, Math.floor(quantity)),
+            ),
+          },
+        ];
+      }),
+    );
   }, []);
 
   const removeItem = useCallback((productId: string) => {
-    setItems((current) => current.filter((line) => line.product_id !== productId));
+    setItems((current) =>
+      current.filter((line) => line.product_id !== productId),
+    );
   }, []);
 
   const clearCart = useCallback(() => setItems([]), []);
 
-  const value = useMemo<CartContextValue>(() => ({
-    items,
-    itemCount: items.reduce((sum, item) => sum + item.quantity, 0),
-    subtotal: items.reduce((sum, item) => sum + Number(item.price) * item.quantity, 0),
-    ready,
-    addItem,
-    setQuantity,
-    removeItem,
-    clearCart,
-  }), [items, ready, addItem, setQuantity, removeItem, clearCart]);
+  const value = useMemo<CartContextValue>(
+    () => ({
+      items,
+      itemCount: items.reduce((sum, item) => sum + item.quantity, 0),
+      subtotal: items.reduce(
+        (sum, item) => sum + Number(item.price) * item.quantity,
+        0,
+      ),
+      ready,
+      addItem,
+      setQuantity,
+      removeItem,
+      clearCart,
+    }),
+    [items, ready, addItem, setQuantity, removeItem, clearCart],
+  );
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }

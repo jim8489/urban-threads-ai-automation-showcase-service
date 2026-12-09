@@ -15,13 +15,7 @@ from sqlalchemy.pool import NullPool
 from app.db.base import Base
 from app.db.session import get_db_session
 from app.main import app
-from app.modules import (
-    billing_models,
-    identity_models,
-    ai_models,
-    integration_models,
-    models,
-)  # noqa: F401
+
 
 @pytest.fixture
 def test_session_factory(

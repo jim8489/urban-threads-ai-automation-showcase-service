@@ -14,7 +14,10 @@ def ready(request):
             cursor.execute("SELECT 1")
             cursor.fetchone()
     except OperationalError:
-        return JsonResponse({"status": "not_ready", "checks": {"database": "unavailable"}}, status=503)
+        return JsonResponse(
+            {"status": "not_ready", "checks": {"database": "unavailable"}},
+            status=503,
+        )
     return JsonResponse({"status": "ready", "checks": {"database": "connected"}})
 
 

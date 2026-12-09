@@ -1,6 +1,21 @@
 from django.contrib import admin
 
-from commerce.models import Category, Customer, Inventory, Order, OrderItem, Product, SupportTicket
+from commerce.models import (
+    BusinessOutboxEvent,
+    Category,
+    Customer,
+    Inventory,
+    InvoiceDraft,
+    Lead,
+    Order,
+    OrderItem,
+    Product,
+    PurchaseOrder,
+    Shipment,
+    ShipmentTrackingEvent,
+    Supplier,
+    SupportTicket,
+)
 
 
 @admin.register(Category)
@@ -41,6 +56,87 @@ class OrderAdmin(admin.ModelAdmin):
 class CustomerAdmin(admin.ModelAdmin):
     list_display = ("email", "first_name", "last_name", "phone")
     search_fields = ("email", "first_name", "last_name")
+
+
+@admin.register(Lead)
+class LeadAdmin(admin.ModelAdmin):
+    list_display = ("email", "full_name", "company", "status", "consent_at")
+    list_filter = ("status", "source")
+    search_fields = ("email", "full_name", "company")
+
+
+@admin.register(Supplier)
+class SupplierAdmin(admin.ModelAdmin):
+    list_display = ("code", "name", "currency")
+    search_fields = ("code", "name")
+
+
+@admin.register(PurchaseOrder)
+class PurchaseOrderAdmin(admin.ModelAdmin):
+    list_display = ("po_number", "supplier", "total_amount", "status")
+    search_fields = ("po_number", "supplier__name")
+
+
+@admin.register(InvoiceDraft)
+class InvoiceDraftAdmin(admin.ModelAdmin):
+    list_display = ("invoice_number", "supplier", "total", "status", "approved_at")
+    list_filter = ("status",)
+    search_fields = ("invoice_number", "supplier__name")
+    readonly_fields = ("approved_by_reference", "approval_note", "approved_at")
+
+
+@admin.register(Shipment)
+class ShipmentAdmin(admin.ModelAdmin):
+    list_display = ("tracking_reference", "order", "carrier", "status", "expected_delivery_at")
+    list_filter = ("status", "carrier")
+    search_fields = ("tracking_reference", "order__order_number")
+
+
+@admin.register(ShipmentTrackingEvent)
+class ShipmentTrackingEventAdmin(admin.ModelAdmin):
+    list_display = ("provider_event_id", "shipment", "status", "location", "occurred_at")
+    list_filter = ("status",)
+    search_fields = ("provider_event_id", "shipment__tracking_reference")
+    readonly_fields = (
+        "id",
+        "shipment",
+        "provider_event_id",
+        "status",
+        "description",
+        "location",
+        "occurred_at",
+        "created_at",
+    )
+
+
+@admin.register(BusinessOutboxEvent)
+class BusinessOutboxEventAdmin(admin.ModelAdmin):
+    list_display = (
+        "event_type",
+        "aggregate_type",
+        "aggregate_id",
+        "status",
+        "attempt_count",
+        "created_at",
+    )
+    list_filter = ("event_type", "status")
+    search_fields = ("aggregate_id", "idempotency_key")
+    readonly_fields = (
+        "id",
+        "event_type",
+        "aggregate_type",
+        "aggregate_id",
+        "idempotency_key",
+        "payload",
+        "status",
+        "attempt_count",
+        "next_attempt_at",
+        "locked_until",
+        "delivered_at",
+        "last_error_code",
+        "created_at",
+        "updated_at",
+    )
 
 
 @admin.register(SupportTicket)

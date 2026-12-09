@@ -10,12 +10,18 @@ load_dotenv(BASE_DIR.parent.parent / ".env")
 APP_ENV = os.environ.get("APP_ENV", "development").lower()
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "")
 if not SECRET_KEY:
-    raise ImproperlyConfigured("DJANGO_SECRET_KEY must be set in the environment or root .env file.")
+    raise ImproperlyConfigured(
+        "DJANGO_SECRET_KEY must be set in the environment or root .env file."
+    )
 DEBUG_DEFAULT = "false" if APP_ENV == "production" else "true"
 DEBUG = os.environ.get("DJANGO_DEBUG", DEBUG_DEFAULT).lower() == "true"
 if APP_ENV == "production" and DEBUG:
     raise ImproperlyConfigured("DJANGO_DEBUG must be false when APP_ENV=production.")
-ALLOWED_HOSTS = [host.strip() for host in os.environ.get("DJANGO_ALLOWED_HOSTS", "127.0.0.1,localhost").split(",") if host.strip()]
+ALLOWED_HOSTS = [
+    host.strip()
+    for host in os.environ.get("DJANGO_ALLOWED_HOSTS", "127.0.0.1,localhost").split(",")
+    if host.strip()
+]
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -41,22 +47,29 @@ MIDDLEWARE = [
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 ROOT_URLCONF = "config.urls"
-TEMPLATES = [{
-    "BACKEND": "django.template.backends.django.DjangoTemplates",
-    "DIRS": [],
-    "APP_DIRS": True,
-    "OPTIONS": {"context_processors": [
-        "django.template.context_processors.request",
-        "django.contrib.auth.context_processors.auth",
-        "django.contrib.messages.context_processors.messages",
-    ]},
-}]
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
+            ]
+        },
+    }
+]
 WSGI_APPLICATION = "config.wsgi.application"
 ASGI_APPLICATION = "config.asgi.application"
 
 DATABASES = {
     "default": dj_database_url.parse(
-        os.environ.get("URBAN_DATABASE_URL", "postgresql://urban_threads_app:CHANGE_ME@127.0.0.1:5542/urban_threads"),
+        os.environ.get(
+            "URBAN_DATABASE_URL",
+            "postgresql://urban_threads_app:CHANGE_ME@127.0.0.1:5542/urban_threads",
+        ),
         conn_max_age=60,
         conn_health_checks=True,
     )
@@ -108,6 +121,8 @@ REST_FRAMEWORK = {
 }
 
 AUTOMATION_SERVICE_TOKEN = os.environ.get("AUTOMATION_SERVICE_TOKEN", "")
+AUTOMATION_WEBHOOK_TARGET_URL = os.environ.get("AUTOMATION_WEBHOOK_TARGET_URL", "")
+AUTOMATION_WEBHOOK_SIGNING_SECRET = os.environ.get("AUTOMATION_WEBHOOK_SIGNING_SECRET", "")
 
 # Console delivery is deterministic for the synthetic local demo. Configure a
 # real SMTP backend explicitly for a controlled hosted demonstration.
@@ -117,9 +132,7 @@ EMAIL_BACKEND = os.environ.get(
     if APP_ENV != "production"
     else "django.core.mail.backends.smtp.EmailBackend",
 )
-DEFAULT_FROM_EMAIL = os.environ.get(
-    "DEFAULT_FROM_EMAIL", "no-reply@urban-threads.example"
-)
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "no-reply@urban-threads.example")
 
 SPECTACULAR_SETTINGS = {
     "TITLE": "Urban Threads Business API",

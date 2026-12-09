@@ -30,8 +30,18 @@ class ProductSerializer(serializers.ModelSerializer):
     class Meta:
         model = Product
         fields = [
-            "id", "sku", "slug", "name", "description", "price", "currency",
-            "status", "image_url", "attributes", "category", "inventory",
+            "id",
+            "sku",
+            "slug",
+            "name",
+            "description",
+            "price",
+            "currency",
+            "status",
+            "image_url",
+            "attributes",
+            "category",
+            "inventory",
         ]
 
 
@@ -57,8 +67,18 @@ class OrderSerializer(serializers.ModelSerializer):
     class Meta:
         model = Order
         fields = [
-            "id", "order_number", "customer", "status", "currency", "subtotal",
-            "shipping_fee", "total", "shipping_city", "tracking_reference", "items", "created_at",
+            "id",
+            "order_number",
+            "customer",
+            "status",
+            "currency",
+            "subtotal",
+            "shipping_fee",
+            "total",
+            "shipping_city",
+            "tracking_reference",
+            "items",
+            "created_at",
         ]
 
 

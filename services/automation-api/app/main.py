@@ -1,22 +1,23 @@
-
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from app.api.organizations import router as organization_router
-from app.api.audit import router as audit_router
-from app.api.billing import router as billing_router
-from app.api.integrations import router as integrations_router
-from app.api.webhooks import router as webhooks_router
-from app.api.ai import router as ai_router
 
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.base import RequestResponseEndpoint
 
+from app.api.ai import router as ai_router
+from app.api.audit import router as audit_router
 from app.api.auth import router as auth_router
+from app.api.billing import router as billing_router
 from app.api.health import router as health_router
+from app.api.integrations import router as integrations_router
+from app.api.m7 import router as m7_router
+from app.api.organizations import router as organization_router
 from app.api.v1 import router as api_router
+from app.api.webhooks import router as webhooks_router
 from app.core.config import settings
 from app.db.session import engine
+from app.modules.m8_api import router as m8_router
 from app.modules.urban_threads_client import UrbanThreadsClient
 from app.modules.widget_cors import WidgetCorsMiddleware
 
@@ -99,14 +100,10 @@ async def security_headers(
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-    response.headers["Permissions-Policy"] = (
-        "camera=(), microphone=(), geolocation=()"
-    )
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
 
     if settings.is_production:
-        response.headers["Strict-Transport-Security"] = (
-            "max-age=31536000; includeSubDomains"
-        )
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
 
     return response
 
@@ -120,3 +117,5 @@ app.include_router(billing_router)
 app.include_router(integrations_router)
 app.include_router(webhooks_router)
 app.include_router(ai_router)
+app.include_router(m7_router)
+app.include_router(m8_router)

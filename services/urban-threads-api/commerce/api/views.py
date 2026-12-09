@@ -19,7 +19,9 @@ class CategoryViewSet(viewsets.ReadOnlyModelViewSet):
 
 
 class ProductViewSet(viewsets.ReadOnlyModelViewSet):
-    queryset = Product.objects.filter(status=Product.Status.ACTIVE).select_related("category", "inventory")
+    queryset = Product.objects.filter(status=Product.Status.ACTIVE).select_related(
+        "category", "inventory"
+    )
     serializer_class = ProductSerializer
     permission_classes = [AllowAny]
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]

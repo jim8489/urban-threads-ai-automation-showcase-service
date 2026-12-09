@@ -8,13 +8,11 @@ from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROJECT_ENV_FILE = next(
-    (
-        parent / ".env"
-        for parent in Path(__file__).resolve().parents
-        if (parent / ".env").is_file()
-    ),
+    (parent / ".env" for parent in Path(__file__).resolve().parents if (parent / ".env").is_file()),
     None,
 )
+
+
 class Settings(BaseSettings):
     """Application configuration loaded from environment variables."""
 
@@ -24,7 +22,7 @@ class Settings(BaseSettings):
         case_sensitive=False,
         extra="ignore",
     )
-        # Authentication email delivery
+    # Authentication email delivery
 
     email_delivery_mode: Literal["console", "smtp"] = Field(
         default="console",
@@ -67,7 +65,7 @@ class Settings(BaseSettings):
         default=True,
         validation_alias="SMTP_USE_STARTTLS",
     )
-        # Independent authentication security secrets
+    # Independent authentication security secrets
 
     auth_rate_limit_hash_secret: SecretStr | None = Field(
         default=None,
@@ -167,37 +165,56 @@ class Settings(BaseSettings):
 
     # Durable webhook ingress, processing and delivery controls.
     webhook_signature_tolerance_seconds: int = Field(
-        default=300, ge=30, le=900,
+        default=300,
+        ge=30,
+        le=900,
         validation_alias="WEBHOOK_SIGNATURE_TOLERANCE_SECONDS",
     )
     webhook_max_payload_bytes: int = Field(
-        default=1_048_576, ge=1024, le=10_485_760,
+        default=1_048_576,
+        ge=1024,
+        le=10_485_760,
         validation_alias="WEBHOOK_MAX_PAYLOAD_BYTES",
     )
     webhook_outbound_timeout_seconds: float = Field(
-        default=10.0, ge=1.0, le=60.0,
+        default=10.0,
+        ge=1.0,
+        le=60.0,
         validation_alias="WEBHOOK_OUTBOUND_TIMEOUT_SECONDS",
     )
     webhook_worker_lease_seconds: int = Field(
-        default=120, ge=30, le=900,
+        default=120,
+        ge=30,
+        le=900,
         validation_alias="WEBHOOK_WORKER_LEASE_SECONDS",
     )
     webhook_max_attempts: int = Field(
-        default=10, ge=1, le=50,
+        default=10,
+        ge=1,
+        le=50,
         validation_alias="WEBHOOK_MAX_ATTEMPTS",
     )
     webhook_retry_base_seconds: int = Field(
-        default=30, ge=1, le=3600,
+        default=30,
+        ge=1,
+        le=3600,
         validation_alias="WEBHOOK_RETRY_BASE_SECONDS",
     )
     webhook_ingress_rate_limit_per_minute: int = Field(
-        default=120, ge=1, le=10000,
+        default=120,
+        ge=1,
+        le=10000,
         validation_alias="WEBHOOK_INGRESS_RATE_LIMIT_PER_MINUTE",
     )
     webhook_payload_retention_days: int = Field(
-        default=90, ge=7, le=3650,
+        default=90,
+        ge=7,
+        le=3650,
         validation_alias="WEBHOOK_PAYLOAD_RETENTION_DAYS",
     )
+
+    # M8/M9 global emergency stop. Defaults off in the local showcase.
+    ai_global_kill_switch: bool = Field(default=False, validation_alias="AI_GLOBAL_KILL_SWITCH")
 
     # M5 AI provider: operator-managed, never tenant-configurable.
     ai_llm_base_url: str = Field(
@@ -205,33 +222,45 @@ class Settings(BaseSettings):
         validation_alias="AI_LLM_BASE_URL",
     )
     ai_llm_model: str = Field(
-        default="qwen2.5:3b", min_length=1, max_length=160,
+        default="qwen2.5:3b",
+        min_length=1,
+        max_length=160,
         validation_alias="AI_LLM_MODEL",
     )
     ai_llm_api_key: SecretStr | None = Field(
-        default=None, validation_alias="AI_LLM_API_KEY",
+        default=None,
+        validation_alias="AI_LLM_API_KEY",
     )
     ai_llm_timeout_seconds: float = Field(
-        default=25.0, ge=3.0, le=90.0,
+        default=25.0,
+        ge=3.0,
+        le=90.0,
         validation_alias="AI_LLM_TIMEOUT_SECONDS",
     )
     ai_llm_max_tokens: int = Field(
-        default=768, ge=128, le=4096,
+        default=768,
+        ge=128,
+        le=4096,
         validation_alias="AI_LLM_MAX_TOKENS",
     )
     ai_widget_session_limit_per_minute: int = Field(
-        default=12, ge=1, le=100,
+        default=12,
+        ge=1,
+        le=100,
         validation_alias="AI_WIDGET_SESSION_LIMIT_PER_MINUTE",
     )
     ai_widget_message_limit_per_minute: int = Field(
-        default=30, ge=1, le=300,
+        default=30,
+        ge=1,
+        le=300,
         validation_alias="AI_WIDGET_MESSAGE_LIMIT_PER_MINUTE",
     )
     ai_widget_session_ttl_seconds: int = Field(
-        default=86400, ge=300, le=604800,
+        default=86400,
+        ge=300,
+        le=604800,
         validation_alias="AI_WIDGET_SESSION_TTL_SECONDS",
     )
-
 
     auth_session_ttl_seconds: int = Field(
         default=43200,
@@ -321,6 +350,7 @@ class Settings(BaseSettings):
 
         domain = self.auth_cookie_domain
         return domain.strip() or None if domain else None
+
     @property
     def rate_limit_hash_key(self) -> bytes:
         """Return the dedicated rate-limit HMAC key.
@@ -334,10 +364,7 @@ class Settings(BaseSettings):
 
         if secret is None:
             if self.is_production:
-                raise RuntimeError(
-                    "AUTH_RATE_LIMIT_HASH_SECRET must be configured "
-                    "in production."
-                )
+                raise RuntimeError("AUTH_RATE_LIMIT_HASH_SECRET must be configured in production.")
 
             secret = self.service_token
 
@@ -345,12 +372,11 @@ class Settings(BaseSettings):
 
         if len(value) < 32:
             raise RuntimeError(
-                "The authentication rate-limit HMAC secret "
-                "must contain at least 32 characters."
+                "The authentication rate-limit HMAC secret must contain at least 32 characters."
             )
 
         return value.encode("utf-8")
-    
+
     def validate_production_security(self) -> None:
         """Validate identity-related production security configuration."""
 
@@ -358,50 +384,29 @@ class Settings(BaseSettings):
 
         rate_secret = self.auth_rate_limit_hash_secret
 
-        if (
-            rate_secret is None
-            or len(rate_secret.get_secret_value()) < 32
-        ):
-            errors.append(
-                "AUTH_RATE_LIMIT_HASH_SECRET must be at least 32 characters"
-            )
+        if rate_secret is None or len(rate_secret.get_secret_value()) < 32:
+            errors.append("AUTH_RATE_LIMIT_HASH_SECRET must be at least 32 characters")
 
         if self.email_delivery_mode != "smtp":
-            errors.append(
-                "AUTH_EMAIL_DELIVERY_MODE must be smtp"
-            )
+            errors.append("AUTH_EMAIL_DELIVERY_MODE must be smtp")
 
         if not self.smtp_host:
             errors.append("SMTP_HOST must be configured")
 
-        if (
-            self.smtp_port != 465
-            and not self.smtp_use_starttls
-        ):
-            errors.append(
-                "Production SMTP must use implicit TLS or STARTTLS"
-            )
+        if self.smtp_port != 465 and not self.smtp_use_starttls:
+            errors.append("Production SMTP must use implicit TLS or STARTTLS")
 
         if not self.auth_frontend_base_url.startswith("https://"):
-            errors.append(
-                "AUTH_FRONTEND_BASE_URL must use HTTPS"
-            )
+            errors.append("AUTH_FRONTEND_BASE_URL must use HTTPS")
 
         if not self.cors_origins:
             errors.append("At least one CORS origin must be configured")
 
-        if any(
-            not origin.startswith("https://")
-            for origin in self.cors_origins
-        ):
-            errors.append(
-                "Production CORS origins must use HTTPS"
-            )
+        if any(not origin.startswith("https://") for origin in self.cors_origins):
+            errors.append("Production CORS origins must use HTTPS")
 
         if len(self.service_token.get_secret_value()) < 32:
-            errors.append(
-                "AUTOMATION_SERVICE_TOKEN must be at least 32 characters"
-            )
+            errors.append("AUTOMATION_SERVICE_TOKEN must be at least 32 characters")
 
         # The encryption key ring is mandatory in production. Old keys must
         # remain configured until the integration key-rotation command has
@@ -428,29 +433,30 @@ class Settings(BaseSettings):
         if not allowed_hosts:
             errors.append("INTEGRATION_ALLOWED_HOSTS must contain approved hostnames")
         if any("*" in host or "/" in host or "://" in host for host in allowed_hosts):
-            errors.append("INTEGRATION_ALLOWED_HOSTS must contain exact hostnames, not wildcards or URLs")
+            errors.append(
+                "INTEGRATION_ALLOWED_HOSTS must contain exact hostnames, not wildcards or URLs"
+            )
         if any(host in {"localhost", "127.0.0.1", "::1"} for host in allowed_hosts):
-            errors.append("Production INTEGRATION_ALLOWED_HOSTS cannot include localhost or loopback")
+            errors.append(
+                "Production INTEGRATION_ALLOWED_HOSTS cannot include localhost or loopback"
+            )
 
         smtp_password_value = (
-            self.smtp_password.get_secret_value()
-            if self.smtp_password is not None
-            else ""
+            self.smtp_password.get_secret_value() if self.smtp_password is not None else ""
         )
 
         if bool(self.smtp_username) != bool(smtp_password_value):
-            errors.append(
-                "SMTP_USERNAME and SMTP_PASSWORD must be configured together"
-            )
+            errors.append("SMTP_USERNAME and SMTP_PASSWORD must be configured together")
 
         if errors:
-            raise RuntimeError(
-                "Production security configuration is invalid: "
-                + "; ".join(errors)
-            )
+            raise RuntimeError("Production security configuration is invalid: " + "; ".join(errors))
+
+
 @lru_cache
 def get_settings() -> Settings:
     """Return the cached application settings."""
 
     return Settings()  # type: ignore[call-arg]
+
+
 settings = get_settings()

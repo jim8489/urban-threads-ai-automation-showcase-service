@@ -1,4 +1,5 @@
 """Shared, safe HTTP behavior for integration providers."""
+
 import asyncio
 import json
 from typing import Any, Protocol, runtime_checkable
@@ -6,13 +7,19 @@ from urllib.parse import unquote, urlsplit
 
 import httpx
 
+from app.modules.connector_schemas import (
+    NormalizedCustomer,
+    NormalizedOrder,
+    SupportTicketCreate,
+    SupportTicketResult,
+)
 from app.modules.integration_models import IntegrationConnection
 from app.modules.integration_schemas import UrbanThreadsProductPage
-from app.modules.connector_schemas import NormalizedCustomer, NormalizedOrder, SupportTicketCreate, SupportTicketResult
 
 
 class ConnectorError(RuntimeError):
     """Safe connector failure; response bodies and credentials are never exposed."""
+
     def __init__(self, code: str, message: str, *, retryable: bool = False) -> None:
         super().__init__(message)
         self.code = code
@@ -26,9 +33,24 @@ class IntegrationConnector(Protocol):
     async def find_customers(self, search: str) -> list[NormalizedCustomer]: ...
     async def find_orders(self, search: str) -> list[NormalizedOrder]: ...
     async def get_order(self, order_id: str) -> NormalizedOrder: ...
+    async def list_shipments(self, search: str) -> list[dict[str, Any]]: ...
+    async def create_lead(self, payload: dict[str, Any]) -> dict[str, Any]: ...
+    async def create_lead_activity(
+        self, lead_id: str, payload: dict[str, Any]
+    ) -> dict[str, Any]: ...
+    async def find_suppliers(self, search: str) -> list[dict[str, Any]]: ...
+    async def find_purchase_orders(self, search: str) -> list[dict[str, Any]]: ...
+    async def create_invoice_draft(self, payload: dict[str, Any]) -> dict[str, Any]: ...
+    async def approve_invoice_draft(
+        self, draft_id: str, *, actor_user_id: str, review_note: str
+    ) -> dict[str, Any]: ...
+    async def reject_invoice_draft(self, draft_id: str, *, review_note: str) -> dict[str, Any]: ...
+    async def business_analytics(self, start: str, end: str) -> dict[str, Any]: ...
     async def create_support_ticket(self, payload: SupportTicketCreate) -> SupportTicketResult: ...
     async def request_order_verification(self, order_number: str, email: str) -> None: ...
-    async def verify_order_verification(self, order_number: str, email: str, code: str) -> NormalizedOrder: ...
+    async def verify_order_verification(
+        self, order_number: str, email: str, code: str
+    ) -> NormalizedOrder: ...
     async def aclose(self) -> None: ...
 
 
@@ -109,7 +131,10 @@ class BaseHttpConnector:
         for attempt in range(attempts):
             try:
                 request = self._client.build_request(
-                    method.upper(), safe_path, params=params, json=json_body,
+                    method.upper(),
+                    safe_path,
+                    params=params,
+                    json=json_body,
                     headers=headers,
                 )
                 response = await self._client.send(request, stream=True)
@@ -134,7 +159,11 @@ class BaseHttpConnector:
                         return {}
 
                     content_length = response.headers.get("Content-Length")
-                    if content_length and content_length.isdigit() and int(content_length) > max_response_bytes:
+                    if (
+                        content_length
+                        and content_length.isdigit()
+                        and int(content_length) > max_response_bytes
+                    ):
                         raise ConnectorError(
                             "response_too_large",
                             "The connected service returned an oversized response.",
@@ -164,7 +193,8 @@ class BaseHttpConnector:
                     await asyncio.sleep(0.15 * (attempt + 1))
                     continue
                 raise ConnectorError(
-                    "upstream_timeout", "The connected service timed out.",
+                    "upstream_timeout",
+                    "The connected service timed out.",
                     retryable=True,
                 ) from exc
             except httpx.HTTPError as exc:
@@ -202,6 +232,35 @@ class BaseHttpConnector:
         raise NotImplementedError
 
     async def get_order(self, order_id: str) -> NormalizedOrder:
+        raise NotImplementedError
+
+    async def list_shipments(self, search: str) -> list[dict[str, Any]]:
+        raise NotImplementedError
+
+    async def create_lead(self, payload: dict[str, Any]) -> dict[str, Any]:
+        raise NotImplementedError
+
+    async def create_lead_activity(self, lead_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        raise NotImplementedError
+
+    async def find_suppliers(self, search: str) -> list[dict[str, Any]]:
+        raise NotImplementedError
+
+    async def find_purchase_orders(self, search: str) -> list[dict[str, Any]]:
+        raise NotImplementedError
+
+    async def create_invoice_draft(self, payload: dict[str, Any]) -> dict[str, Any]:
+        raise NotImplementedError
+
+    async def approve_invoice_draft(
+        self, draft_id: str, *, actor_user_id: str, review_note: str
+    ) -> dict[str, Any]:
+        raise NotImplementedError
+
+    async def reject_invoice_draft(self, draft_id: str, *, review_note: str) -> dict[str, Any]:
+        raise NotImplementedError
+
+    async def business_analytics(self, start: str, end: str) -> dict[str, Any]:
         raise NotImplementedError
 
     async def create_support_ticket(self, payload: SupportTicketCreate) -> SupportTicketResult:

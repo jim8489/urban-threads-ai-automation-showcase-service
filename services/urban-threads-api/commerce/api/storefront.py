@@ -1,10 +1,11 @@
 """Public storefront APIs for the Urban Threads synthetic commerce simulator."""
+
 from __future__ import annotations
 
 import hashlib
 import hmac
-import logging
 import json
+import logging
 import re
 import secrets
 from datetime import timedelta
@@ -24,7 +25,6 @@ from rest_framework.throttling import AnonRateThrottle, ScopedRateThrottle
 from rest_framework.views import APIView
 
 from commerce.models import (
-    Category,
     Customer,
     Inventory,
     Order,
@@ -32,6 +32,7 @@ from commerce.models import (
     OrderVerificationChallenge,
     Product,
 )
+from commerce.outbox import enqueue_business_event
 
 logger = logging.getLogger(__name__)
 
@@ -45,9 +46,19 @@ class StorefrontProductSerializer(serializers.ModelSerializer):
     class Meta:
         model = Product
         fields = [
-            "id", "slug", "sku", "name", "description", "price", "currency",
-            "image_url", "attributes", "category_name", "category_slug",
-            "available_quantity", "in_stock",
+            "id",
+            "slug",
+            "sku",
+            "name",
+            "description",
+            "price",
+            "currency",
+            "image_url",
+            "attributes",
+            "category_name",
+            "category_slug",
+            "available_quantity",
+            "in_stock",
         ]
 
     def get_available_quantity(self, obj: Product) -> int:
@@ -119,9 +130,17 @@ class StorefrontOrderReadSerializer(serializers.ModelSerializer):
     class Meta:
         model = Order
         fields = [
-            "order_number", "status", "payment_status", "currency", "subtotal",
-            "shipping_fee", "total", "shipping_city", "tracking_reference",
-            "items", "created_at",
+            "order_number",
+            "status",
+            "payment_status",
+            "currency",
+            "subtotal",
+            "shipping_fee",
+            "total",
+            "shipping_city",
+            "tracking_reference",
+            "items",
+            "created_at",
         ]
 
 
@@ -139,7 +158,7 @@ def _make_email_hash(email: str) -> str:
 
 def _make_code_hash(order_id: str, code: str) -> str:
     key = settings.SECRET_KEY.encode("utf-8")
-    message = f"urban-threads-order-verification:v1:{order_id}:{code}".encode("utf-8")
+    message = f"urban-threads-order-verification:v1:{order_id}:{code}".encode()
     return hmac.new(key, message, hashlib.sha256).hexdigest()
 
 
@@ -152,7 +171,11 @@ class StorefrontProductListAPIView(APIView):
     authentication_classes: list = []
 
     def get(self, request):
-        queryset = Product.objects.filter(status=Product.Status.ACTIVE).select_related("category").select_related("inventory")
+        queryset = (
+            Product.objects.filter(status=Product.Status.ACTIVE)
+            .select_related("category")
+            .select_related("inventory")
+        )
         search = request.query_params.get("search", "").strip()
         category = request.query_params.get("category", "").strip()
         if search:
@@ -176,9 +199,14 @@ class StorefrontProductDetailAPIView(APIView):
     authentication_classes: list = []
 
     def get(self, _request, slug: str):
-        product = Product.objects.filter(
-            slug=slug, status=Product.Status.ACTIVE,
-        ).select_related("category", "inventory").first()
+        product = (
+            Product.objects.filter(
+                slug=slug,
+                status=Product.Status.ACTIVE,
+            )
+            .select_related("category", "inventory")
+            .first()
+        )
         if product is None:
             return Response({"detail": "Product not found."}, status=status.HTTP_404_NOT_FOUND)
         return Response(StorefrontProductSerializer(product).data)
@@ -186,6 +214,7 @@ class StorefrontProductDetailAPIView(APIView):
 
 class DemoCheckoutAPIView(APIView):
     """Create an idempotent demo order and reserve inventory atomically."""
+
     permission_classes = [AllowAny]
     authentication_classes: list = []
     throttle_classes = [AnonRateThrottle, ScopedRateThrottle]
@@ -207,7 +236,12 @@ class DemoCheckoutAPIView(APIView):
         if existing is not None:
             if not hmac.compare_digest(existing.idempotency_payload_hash or "", request_hash):
                 return Response(
-                    {"detail": "This checkout idempotency key was already used for a different request."},
+                    {
+                        "detail": (
+                            "This checkout idempotency key was already used "
+                            "for a different request."
+                        )
+                    },
                     status=status.HTTP_409_CONFLICT,
                 )
             existing = Order.objects.prefetch_related("items__product").get(pk=existing.pk)
@@ -222,7 +256,12 @@ class DemoCheckoutAPIView(APIView):
                 raise
             if not hmac.compare_digest(existing.idempotency_payload_hash or "", request_hash):
                 return Response(
-                    {"detail": "This checkout idempotency key was already used for a different request."},
+                    {
+                        "detail": (
+                            "This checkout idempotency key was already used "
+                            "for a different request."
+                        )
+                    },
                     status=status.HTTP_409_CONFLICT,
                 )
             order = existing
@@ -241,7 +280,10 @@ class DemoCheckoutAPIView(APIView):
             "last_name": data.get("last_name", ""),
             "shipping_city": data["shipping_city"],
             "items": sorted(
-                [{"product_id": str(item["product_id"]), "quantity": int(item["quantity"])} for item in data["items"]],
+                [
+                    {"product_id": str(item["product_id"]), "quantity": int(item["quantity"])}
+                    for item in data["items"]
+                ],
                 key=lambda item: item["product_id"],
             ),
         }
@@ -277,11 +319,15 @@ class DemoCheckoutAPIView(APIView):
             inventory = inventory_by_product[product_id]
             product = inventory.product
             if inventory.available_quantity < quantity:
-                raise serializers.ValidationError({"items": f"Insufficient stock for {product.name}."})
+                raise serializers.ValidationError(
+                    {"items": f"Insufficient stock for {product.name}."}
+                )
             if currency is None:
                 currency = product.currency
             elif currency != product.currency:
-                raise serializers.ValidationError({"items": "Products with different currencies cannot be checked out together."})
+                raise serializers.ValidationError(
+                    {"items": "Products with different currencies cannot be checked out together."}
+                )
             unit_price = product.price
             subtotal += unit_price * quantity
             line_data.append((product, quantity, unit_price))
@@ -309,19 +355,46 @@ class DemoCheckoutAPIView(APIView):
             total=subtotal + shipping_fee,
             shipping_city=data["shipping_city"],
         )
-        OrderItem.objects.bulk_create([
-            OrderItem(order=order, product=product, quantity=quantity, unit_price=unit_price)
-            for product, quantity, unit_price in line_data
-        ])
+        OrderItem.objects.bulk_create(
+            [
+                OrderItem(order=order, product=product, quantity=quantity, unit_price=unit_price)
+                for product, quantity, unit_price in line_data
+            ]
+        )
         for product, quantity, _unit_price in line_data:
             inventory = inventory_by_product[str(product.pk)]
             inventory.quantity_reserved += quantity
             inventory.save(update_fields=["quantity_reserved", "updated_at"])
+            available = inventory.available_quantity
+            if available <= inventory.reorder_level:
+                enqueue_business_event(
+                    event_type="inventory.low_stock",
+                    aggregate_type="product",
+                    aggregate_id=str(product.pk),
+                    idempotency_key=f"inventory.low-stock:{order.id}:{product.pk}",
+                    payload={
+                        "product_name": product.name,
+                        "available_quantity": available,
+                        "reorder_level": inventory.reorder_level,
+                    },
+                )
+        enqueue_business_event(
+            event_type="order.created",
+            aggregate_type="order",
+            aggregate_id=str(order.id),
+            idempotency_key=f"order.created:{order.id}",
+            payload={
+                "order_number": order.order_number,
+                "total": str(order.total),
+                "currency": order.currency,
+            },
+        )
         return order
 
 
 class OrderVerificationRequestAPIView(APIView):
     """Issue a one-time email code without revealing whether an order exists."""
+
     permission_classes = [AllowAny]
     authentication_classes: list = []
     throttle_classes = [AnonRateThrottle, ScopedRateThrottle]
@@ -340,10 +413,17 @@ class OrderVerificationRequestAPIView(APIView):
             with transaction.atomic():
                 # Serialize requests for this order so concurrent requests cannot
                 # bypass the per-order/email cooldown and issue competing codes.
-                order = Order.objects.select_for_update().select_related("customer").get(pk=order.pk)
+                order = (
+                    Order.objects.select_for_update().select_related("customer").get(pk=order.pk)
+                )
                 if not hmac.compare_digest(order.customer.email.casefold(), email):
                     return Response(
-                        {"message": "If the order details match, a verification code has been sent to the checkout email."},
+                        {
+                            "message": (
+                                "If the order details match, a verification code "
+                                "has been sent to the checkout email."
+                            )
+                        },
                         status=status.HTTP_202_ACCEPTED,
                     )
                 # A short per-order/email cooldown prevents repeat requests from
@@ -355,7 +435,9 @@ class OrderVerificationRequestAPIView(APIView):
                 ).exists()
                 if not recently_sent:
                     OrderVerificationChallenge.objects.filter(
-                        order=order, email_hash=email_hash, consumed_at__isnull=True,
+                        order=order,
+                        email_hash=email_hash,
+                        consumed_at__isnull=True,
                     ).update(consumed_at=now)
                     code = f"{secrets.randbelow(1_000_000):06d}"
                     OrderVerificationChallenge.objects.create(
@@ -370,7 +452,8 @@ class OrderVerificationRequestAPIView(APIView):
                         subject=f"Urban Threads demo order verification: {order.order_number}",
                         message=(
                             f"Your Urban Threads demo verification code is {code}. "
-                            "It expires in 10 minutes. If you did not request it, ignore this email."
+                            "It expires in 10 minutes. If you did not request it, "
+                            "ignore this email."
                         ),
                         from_email=settings.DEFAULT_FROM_EMAIL,
                         recipient_list=[email],
@@ -379,13 +462,19 @@ class OrderVerificationRequestAPIView(APIView):
                 except Exception:  # pragma: no cover - backend-specific transport failures
                     logger.warning("Order verification email delivery failed.")
         return Response(
-            {"message": "If the order details match, a verification code has been sent to the checkout email."},
+            {
+                "message": (
+                    "If the order details match, a verification code "
+                    "has been sent to the checkout email."
+                )
+            },
             status=status.HTTP_202_ACCEPTED,
         )
 
 
 class OrderVerificationConfirmAPIView(APIView):
     """Consume a short-lived, single-use email code and return a minimal order view."""
+
     permission_classes = [AllowAny]
     authentication_classes: list = []
     throttle_classes = [AnonRateThrottle, ScopedRateThrottle]
@@ -401,18 +490,28 @@ class OrderVerificationConfirmAPIView(APIView):
         now = timezone.now()
 
         with transaction.atomic():
-            order = Order.objects.select_for_update().select_related("customer").filter(
-                order_number=order_number,
-            ).first()
+            order = (
+                Order.objects.select_for_update()
+                .select_related("customer")
+                .filter(
+                    order_number=order_number,
+                )
+                .first()
+            )
             challenge = None
             if order is not None and hmac.compare_digest(order.customer.email.casefold(), email):
-                challenge = OrderVerificationChallenge.objects.select_for_update().filter(
-                    order=order,
-                    email_hash=email_hash,
-                    consumed_at__isnull=True,
-                    expires_at__gt=now,
-                    attempt_count__lt=5,
-                ).order_by("-created_at").first()
+                challenge = (
+                    OrderVerificationChallenge.objects.select_for_update()
+                    .filter(
+                        order=order,
+                        email_hash=email_hash,
+                        consumed_at__isnull=True,
+                        expires_at__gt=now,
+                        attempt_count__lt=5,
+                    )
+                    .order_by("-created_at")
+                    .first()
+                )
 
             valid = bool(
                 order is not None

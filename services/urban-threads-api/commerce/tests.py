@@ -9,13 +9,23 @@ from commerce.models import Category, Customer, Inventory, Product
 def test_public_catalog_only_returns_active_products_and_safe_inventory():
     category = Category.objects.create(name="Tops", slug="tops")
     product = Product.objects.create(
-        category=category, sku="UT-001", slug="classic-tee", name="Classic Tee",
-        price="650.00", status="active",
+        category=category,
+        sku="UT-001",
+        slug="classic-tee",
+        name="Classic Tee",
+        price="650.00",
+        status="active",
     )
-    Inventory.objects.create(product=product, quantity_on_hand=10, quantity_reserved=2, reorder_level=4)
+    Inventory.objects.create(
+        product=product, quantity_on_hand=10, quantity_reserved=2, reorder_level=4
+    )
     Product.objects.create(
-        category=category, sku="UT-002", slug="draft-tee", name="Draft Tee",
-        price="500.00", status="draft",
+        category=category,
+        sku="UT-002",
+        slug="draft-tee",
+        name="Draft Tee",
+        price="500.00",
+        status="draft",
     )
 
     response = APIClient().get("/api/v1/products/")
@@ -42,7 +52,11 @@ def test_trusted_service_can_create_support_ticket():
     customer = Customer.objects.create(email="demo@example.test", first_name="Demo")
     response = APIClient().post(
         "/api/v1/tickets/",
-        {"customer": str(customer.id), "subject": "Delivery question", "description": "Please check delivery status."},
+        {
+            "customer": str(customer.id),
+            "subject": "Delivery question",
+            "description": "Please check delivery status.",
+        },
         format="json",
         HTTP_X_SERVICE_TOKEN="test-secret",
     )

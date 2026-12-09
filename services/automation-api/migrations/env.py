@@ -15,6 +15,8 @@ from app.modules import (
     ai_models,
     integration_models,
     models,
+    m7_models,
+    m8_models,
 )  # noqa: F401
 config = context.config
 config.set_main_option("sqlalchemy.url", settings.database_url.replace("%", "%%"))
