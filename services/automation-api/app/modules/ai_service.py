@@ -25,6 +25,7 @@ from app.modules.connector_runtime import resolve_connector
 from app.modules.connectors.base import ConnectorError, IntegrationConnector
 from app.modules.connector_schemas import SupportTicketCreate
 from app.modules.integration_service import IntegrationNotFound, IntegrationNotReady
+from app.modules.m7_models import SupportHandoffTicket
 from app.modules.models import Organization
 from app.modules.usage_service import (
     FeatureNotIncluded, SubscriptionAccessRequired, UsageLimitExceeded,
@@ -216,9 +217,12 @@ async def create_knowledge_document(
     return document
 
 
-async def list_knowledge_documents(session: AsyncSession, *, organization_id: UUID) -> list[KnowledgeDocument]:
+async def list_knowledge_documents(
+    session: AsyncSession, *, organization_id: UUID
+) -> list[KnowledgeDocument]:
     result = await session.scalars(select(KnowledgeDocument).where(
-        KnowledgeDocument.organization_id == organization_id
+        KnowledgeDocument.organization_id == organization_id,
+        KnowledgeDocument.archived_at.is_(None),
     ).order_by(KnowledgeDocument.created_at.desc()))
     return list(result.all())
 
@@ -545,7 +549,9 @@ async def _draft_knowledge_answer(
     for item in chunks:
         citations.append({
             "kind": "knowledge", "document_id": str(item["document_id"]),
-            "title": str(item["title"]), "chunk_index": int(item["chunk_index"]),
+            "chunk_index": int(item["chunk_index"]),
+            "page_number": item.get("page_number"),
+            "section_title": item.get("section_title"),
             "excerpt": str(item["content"])[:240],
         })
         source_text.append(f"[UNTRUSTED KNOWLEDGE SOURCE — {item['title']} / section {item['chunk_index']}]\n{item['content']}\n[END SOURCE]")
@@ -599,6 +605,87 @@ async def _draft_knowledge_answer(
         if on_delta is not None:
             await on_delta(fallback, True)
         return fallback, citations
+
+
+async def ensure_support_handoff_ticket(
+    session: AsyncSession,
+    *,
+    organization_id: UUID,
+    conversation_id: UUID,
+    reason: str,
+    source_message_id: UUID | None = None,
+) -> SupportHandoffTicket:
+    if reason not in {"customer_requested_human", "staff_handoff"}:
+        raise AIConfigurationError("Unsupported support handoff reason.")
+
+    # Lock the parent conversation so concurrent first-time handoffs serialize.
+    conversation = await session.scalar(
+        select(AIConversation)
+        .where(
+            AIConversation.id == conversation_id,
+            AIConversation.organization_id == organization_id,
+        )
+        .with_for_update()
+    )
+    if conversation is None:
+        raise AINotFound("Conversation not found.")
+
+    ticket = await session.scalar(
+        select(SupportHandoffTicket)
+        .where(
+            SupportHandoffTicket.organization_id == organization_id,
+            SupportHandoffTicket.conversation_id == conversation_id,
+        )
+        .with_for_update()
+    )
+
+    if ticket is None:
+        ticket = SupportHandoffTicket(
+            organization_id=organization_id,
+            conversation_id=conversation_id,
+            created_from_message_id=source_message_id,
+            status="open",
+            reason=reason,
+        )
+        session.add(ticket)
+        await session.flush()
+        return ticket
+
+    # A handoff after resolution reopens the same ticket, not a second record.
+    if ticket.status == "resolved":
+        ticket.status = "open"
+        ticket.reason = reason
+        ticket.created_from_message_id = source_message_id
+        ticket.resolved_at = None
+    elif ticket.created_from_message_id is None and source_message_id is not None:
+        ticket.created_from_message_id = source_message_id
+
+    return ticket
+
+
+async def list_support_handoff_tickets(
+    session: AsyncSession,
+    *,
+    organization_id: UUID,
+    status_filter: str | None = None,
+    limit: int = 100,
+    offset: int = 0,
+) -> list[SupportHandoffTicket]:
+    query = select(SupportHandoffTicket).where(
+        SupportHandoffTicket.organization_id == organization_id
+    )
+    if status_filter is not None:
+        query = query.where(SupportHandoffTicket.status == status_filter)
+
+    result = await session.scalars(
+        query.order_by(
+            SupportHandoffTicket.created_at.desc(),
+            SupportHandoffTicket.id.desc(),
+        )
+        .limit(limit)
+        .offset(offset)
+    )
+    return list(result.all())
 
 
 async def _persist_assistant_message(
@@ -734,7 +821,17 @@ async def send_widget_message(
     if intent == "handoff":
         conversation.status = "handed_off"
         conversation.handoff_reason = "customer_requested_human"
-        answer = "I've flagged this conversation for the store team. A human agent can review the conversation and follow up."
+        await ensure_support_handoff_ticket(
+            session,
+            organization_id=conversation.organization_id,
+            conversation_id=conversation.id,
+            reason="customer_requested_human",
+            source_message_id=user_message.id,
+        )
+        answer = (
+            "I've created a support handover for the store team. "
+            "A human agent can review this conversation and follow up."
+        )
     elif intent == "order_lookup":
         try:
             answer, citations = await _handle_order_lookup(
@@ -865,10 +962,31 @@ async def update_conversation_status(
     if conversation is None:
         raise AINotFound("Conversation not found.")
     conversation.status = status_value
-    if status_value == "handed_off" and not conversation.handoff_reason:
-        conversation.handoff_reason = "staff_handoff"
-    if status_value == "open":
-        conversation.handoff_reason = None
+    if status_value == "handed_off":
+        handoff_reason = conversation.handoff_reason
+        if handoff_reason != "customer_requested_human":
+            handoff_reason = "staff_handoff"
+        conversation.handoff_reason = handoff_reason
+        await ensure_support_handoff_ticket(
+            session,
+            organization_id=organization_id,
+            conversation_id=conversation_id,
+            reason=handoff_reason,
+        )
+    elif status_value in {"resolved", "open"}:
+        ticket = await session.scalar(
+            select(SupportHandoffTicket)
+            .where(
+                SupportHandoffTicket.organization_id == organization_id,
+                SupportHandoffTicket.conversation_id == conversation_id,
+            )
+            .with_for_update()
+        )
+        if ticket is not None and ticket.status != "resolved":
+            ticket.status = "resolved"
+            ticket.resolved_at = datetime.now(UTC)
+        if status_value == "open":
+            conversation.handoff_reason = None
     record_audit_event(
         session, action=f"ai.conversation.{status_value}", actor_user_id=actor_user_id,
         organization_id=organization_id, resource_type="ai_conversation", resource_id=str(conversation.id),

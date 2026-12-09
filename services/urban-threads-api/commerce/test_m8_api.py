@@ -6,7 +6,7 @@ import pytest
 from django.test import override_settings
 from rest_framework.test import APIClient
 
-from commerce.models import Customer, InvoiceDraft, Lead, PurchaseOrder, Supplier
+from commerce.models import Category, Customer, InvoiceDraft, Lead, Product, PurchaseOrder, PurchaseOrderLine, Supplier
 
 
 @pytest.mark.django_db
@@ -45,6 +45,23 @@ def test_invoice_draft_requires_service_token_and_human_approval():
     po = PurchaseOrder.objects.create(
         po_number="PO-M8-TEST", supplier=supplier, currency="BDT", total_amount=Decimal("1200.00")
     )
+    category = Category.objects.create(name="Invoice Test", slug="invoice-test")
+    product = Product.objects.create(
+        category=category,
+        sku="SKU-M8-INV-001",
+        slug="invoice-test-item",
+        name="Invoice Test Item",
+        price=Decimal("100.00"),
+        currency="BDT",
+        status=Product.Status.ACTIVE,
+    )
+    PurchaseOrderLine.objects.create(
+        purchase_order=po,
+        product=product,
+        quantity_ordered=10,
+        quantity_received=10,
+        unit_cost=Decimal("100.00"),
+    )
     body = {
         "invoice_number": "INV-M8-TEST",
         "supplier_id": str(supplier.id),
@@ -54,7 +71,15 @@ def test_invoice_draft_requires_service_token_and_human_approval():
         "tax": "150.00",
         "total": "1150.00",
         "source_document_sha256": "a" * 64,
-        "line_items": [],
+        "line_items": [
+            {
+                "sku": "SKU-M8-INV-001",
+                "description": "Invoice test item",
+                "quantity": 10,
+                "unit_price": "100.00",
+                "line_total": "1000.00",
+            }
+        ],
     }
     client = APIClient()
     assert client.post("/api/v1/erp/invoice-drafts/", body, format="json").status_code == 403

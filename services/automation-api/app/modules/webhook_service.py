@@ -561,6 +561,10 @@ async def process_inbound_inbox(session: AsyncSession, *, limit: int = 100) -> i
                 ),
                 "shipment.delayed": ("delayed-shipment-escalation", ("order_number", "delay_days")),
                 "invoice.received": ("supplier-invoice-review", ("document_id",)),
+                "purchase_order.created": (
+                    "purchase-order-created",
+                    ("purchase_order_number", "supplier", "total", "currency"),
+                ),
             }
             mapping = event_to_workflow.get(event.event_type)
             if mapping is not None:

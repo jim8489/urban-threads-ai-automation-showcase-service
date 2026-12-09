@@ -18,6 +18,8 @@ from app.api.webhooks import router as webhooks_router
 from app.core.config import settings
 from app.db.session import engine
 from app.modules.m8_api import router as m8_router
+from app.api.operations import router as operations_router
+from app.modules.observability import RequestObservabilityMiddleware
 from app.modules.urban_threads_client import UrbanThreadsClient
 from app.modules.widget_cors import WidgetCorsMiddleware
 
@@ -81,11 +83,13 @@ app.add_middleware(
         "X-Service-Token",
         "X-CSRF-Token",
     ],
+    expose_headers=["X-Request-ID"],
 )
 
 
 # Widget origins are checked against each tenant's exact registered origin list.
 app.add_middleware(WidgetCorsMiddleware)
+app.add_middleware(RequestObservabilityMiddleware)
 
 
 @app.middleware("http")
@@ -119,3 +123,4 @@ app.include_router(webhooks_router)
 app.include_router(ai_router)
 app.include_router(m7_router)
 app.include_router(m8_router)
+app.include_router(operations_router)

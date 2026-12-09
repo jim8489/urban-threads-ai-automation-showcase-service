@@ -125,6 +125,29 @@ function getError(error: unknown): string {
     ? error.message
     : "The request could not be completed.";
 }
+function normalizePlainOrigin(value: string, label: string): string {
+  let parsed: URL;
+
+  try {
+    parsed = new URL(value.trim());
+  } catch {
+    throw new Error(`${label} must be a valid HTTP(S) origin.`);
+  }
+
+  if (
+    !["http:", "https:"].includes(parsed.protocol) ||
+    !parsed.hostname ||
+    parsed.username ||
+    parsed.password ||
+    parsed.pathname !== "/" ||
+    parsed.search ||
+    parsed.hash
+  ) {
+    throw new Error(`${label} must contain only a valid HTTP(S) origin.`);
+  }
+
+  return parsed.origin;
+}
 
 function Panel({
   title,
@@ -256,6 +279,7 @@ export function M7ModulePage({ section: sectionParam }: { section: string }) {
   const [busy, setBusy] = useState(false);
   const [selectedConversation, setSelectedConversation] = useState<string>("");
   const [members, setMembers] = useState<AnyRecord[]>([]);
+  const [handoffTickets, setHandoffTickets] = useState<AnyRecord[]>([]);
   const [assigneeUserId, setAssigneeUserId] = useState("");
   const [assignment, setAssignment] = useState<AnyRecord | null>(null);
   const [messages, setMessages] = useState<AnyRecord[]>([]);
@@ -273,7 +297,13 @@ export function M7ModulePage({ section: sectionParam }: { section: string }) {
   const [knowledgeTitle, setKnowledgeTitle] = useState("");
   const [knowledgeContent, setKnowledgeContent] = useState("");
   const [widgetName, setWidgetName] = useState("Urban Threads Storefront");
-  const [widgetOrigin, setWidgetOrigin] = useState("http://localhost:3001");
+  const [widgetOrigin, setWidgetOrigin] = useState(
+    "http://localhost:3001",
+  );
+
+  const [widgetFrameOrigin, setWidgetFrameOrigin] = useState(
+    "http://localhost:5173",
+  );
   const [issuedPublicKey, setIssuedPublicKey] = useState("");
   const [integrationName, setIntegrationName] = useState(
     "Urban Threads Business API",
@@ -312,13 +342,17 @@ export function M7ModulePage({ section: sectionParam }: { section: string }) {
     try {
       let result: unknown;
       if (section === "conversations") {
-        const [items, team] = await Promise.all([
+        const [items, team, tickets] = await Promise.all([
           apiRequest<AnyRecord[]>(
             `${orgPath}/ai/conversations?limit=100&offset=0`,
           ),
           apiRequest<AnyRecord[]>(`${orgPath}/console/members`),
+          apiRequest<AnyRecord[]>(
+            `${orgPath}/ai/handoff-tickets?limit=100&offset=0`,
+          ),
         ]);
         setMembers(team);
+        setHandoffTickets(tickets);
         result = items;
       } else if (section === "assistants") {
         const [settings, widgets, integrations] = await Promise.all([
@@ -481,6 +515,7 @@ export function M7ModulePage({ section: sectionParam }: { section: string }) {
 
       {!loading && !error && section === "conversations" && (
         <div className="grid gap-5 xl:grid-cols-[minmax(340px,0.9fr)_minmax(500px,1.4fr)]">
+          <div className="space-y-5">
           <Panel title={`Conversations (${conversationRows.length})`}>
             <div className="max-h-[680px] space-y-2 overflow-y-auto">
               {conversationRows.length ? (
@@ -513,6 +548,42 @@ export function M7ModulePage({ section: sectionParam }: { section: string }) {
               )}
             </div>
           </Panel>
+          <Panel title={`Human handover tickets (${handoffTickets.length})`}>
+            <div className="max-h-[420px] space-y-2 overflow-y-auto">
+              {handoffTickets.length ? (
+                handoffTickets.map((ticket) => (
+                  <button
+                    key={String(ticket.id)}
+                    type="button"
+                    onClick={() =>
+                      setSelectedConversation(String(ticket.conversation_id))
+                    }
+                    className="w-full rounded-xl border border-[#edf0ee] p-3 text-left hover:bg-[#fafcfb]"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-[#35463e]">
+                        Ticket · {String(ticket.id).slice(0, 8)}
+                      </span>
+                      <span className="text-[10px] text-[#75847b]">
+                        {String(ticket.status)}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[10px] text-[#89958e]">
+                      {ticket.reason === "customer_requested_human"
+                        ? "Customer requested a human agent"
+                        : "Staff initiated the handover"}
+                    </p>
+                    <p className="mt-1 text-[10px] text-[#97a19b]">
+                      Conversation · {String(ticket.conversation_id).slice(0, 8)}
+                    </p>
+                  </button>
+                ))
+              ) : (
+                <Empty>No human handover tickets yet.</Empty>
+              )}
+            </div>
+          </Panel>
+          </div>
           <div className="space-y-5">
             <Panel title="Conversation transcript">
               {selectedConversation ? (
@@ -783,31 +854,75 @@ export function M7ModulePage({ section: sectionParam }: { section: string }) {
           </Panel>
           <Panel title="Widget installations">
             <div className="space-y-3">
-              <Field
-                label="Installation name"
-                value={widgetName}
-                onChange={setWidgetName}
-              />
-              <Field
-                label="Allowed storefront origin"
-                value={widgetOrigin}
-                onChange={setWidgetOrigin}
-              />
-              <Button
-                disabled={busy}
-                onClick={() =>
-                  void run(async () => {
-                    const result = await mutate<AnyRecord>(
-                      `${orgPath}/ai/widget-keys`,
-                      "POST",
-                      { name: widgetName, allowed_origins: [widgetOrigin] },
-                    );
-                    setIssuedPublicKey(String(result.public_key ?? ""));
-                  }, "Widget key created — copy it now")
-                }
-              >
-                Create public widget key
-              </Button>
+            <Field
+  label="Installation name"
+  value={widgetName}
+  onChange={setWidgetName}
+/>
+
+<Field
+  label="Allowed storefront origin"
+  value={widgetOrigin}
+  onChange={setWidgetOrigin}
+  placeholder="https://store.example.com"
+/>
+
+<Field
+  label="Chat widget iframe origin"
+  value={widgetFrameOrigin}
+  onChange={setWidgetFrameOrigin}
+  placeholder="https://widget.example.com"
+/>
+
+<p className="text-[10px] leading-5 text-[#819087]">
+  Both origins are required. The storefront origin identifies
+  the embedding website; the iframe origin identifies the
+  separately hosted chat widget.
+</p>
+
+<Button
+  disabled={
+    busy ||
+    !widgetName.trim() ||
+    !widgetOrigin.trim() ||
+    !widgetFrameOrigin.trim()
+  }
+  onClick={() =>
+    void run(async () => {
+      const storefrontOrigin = normalizePlainOrigin(
+        widgetOrigin,
+        "Storefront origin",
+      );
+
+      const iframeOrigin = normalizePlainOrigin(
+        widgetFrameOrigin,
+        "Chat widget iframe origin",
+      );
+
+      if (storefrontOrigin === iframeOrigin) {
+        throw new Error(
+          "The storefront and iframe origins must be different.",
+        );
+      }
+
+      const result = await mutate<AnyRecord>(
+        `${orgPath}/ai/widget-keys`,
+        "POST",
+        {
+          name: widgetName.trim(),
+          allowed_origins: [
+            storefrontOrigin,
+            iframeOrigin,
+          ],
+        },
+      );
+
+      setIssuedPublicKey(String(result.public_key ?? ""));
+    }, "Widget key created — copy it now")
+  }
+>
+  Create public widget key
+</Button>
               {issuedPublicKey && (
                 <div className="rounded-xl border border-[#dce9e1] bg-[#f4faf6] p-3">
                   <p className="text-[10px] font-semibold text-[#3c785d]">

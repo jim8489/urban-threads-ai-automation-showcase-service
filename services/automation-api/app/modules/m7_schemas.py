@@ -63,3 +63,17 @@ class ConsoleMemberRead(BaseModel):
     display_name: str
     role: str
     status: str
+
+
+class SupportHandoffTicketRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    organization_id: UUID
+    conversation_id: UUID
+    created_from_message_id: UUID | None
+    status: str
+    reason: str
+    resolved_at: datetime | None
+    created_at: datetime
+    updated_at: datetime

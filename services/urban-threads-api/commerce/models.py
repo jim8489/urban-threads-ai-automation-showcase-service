@@ -1,6 +1,7 @@
 import uuid
 from decimal import Decimal
 
+from django.conf import settings
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.db.models import F, Q
@@ -75,6 +76,75 @@ class Inventory(TimeStampedModel):
     @property
     def available_quantity(self) -> int:
         return max(0, self.quantity_on_hand - self.quantity_reserved)
+
+
+class ProductVariant(TimeStampedModel):
+    """Simple size/colour variant with its own stock ledger."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="variants")
+    sku = models.CharField(max_length=64, unique=True)
+    option_name = models.CharField(max_length=40)
+    option_value = models.CharField(max_length=80)
+    price_delta = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0.00"))
+    quantity_on_hand = models.PositiveIntegerField(default=0)
+    quantity_reserved = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(quantity_reserved__lte=F("quantity_on_hand")),
+                name="variant_reserved_lte_on_hand",
+            )
+        ]
+        indexes = [
+            models.Index(
+                fields=["product", "option_name", "option_value"],
+                name="commerce_variant_opt_idx",
+            )
+        ]
+
+
+class StockMovement(models.Model):
+    """Immutable stock ledger row; quantity_delta is positive for receipts and negative for issues.
+
+    A row is append-only and records the actor and business reference for an inventory change.
+    """
+
+    class MovementType(models.TextChoices):
+        OPENING = "opening", "Opening balance"
+        ADJUSTMENT = "adjustment", "Manual adjustment"
+        PURCHASE_RECEIPT = "purchase_receipt", "Purchase receipt"
+        SALE = "sale", "Sale"
+        RETURN = "return", "Return"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="stock_movements")
+    variant = models.ForeignKey(
+        "ProductVariant", on_delete=models.PROTECT, null=True, blank=True,
+        related_name="stock_movements",
+    )
+    movement_type = models.CharField(max_length=24, choices=MovementType.choices)
+    quantity_delta = models.IntegerField()
+    reference = models.CharField(max_length=100, blank=True)
+    note = models.CharField(max_length=300)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=~Q(quantity_delta=0), name="stock_movement_nonzero_delta"
+            )
+        ]
+        indexes = [
+            models.Index(
+                fields=["product", "created_at"], name="commerce_stock_prod_time_idx"
+            )
+        ]
 
 
 class Customer(TimeStampedModel):
@@ -231,6 +301,37 @@ class PurchaseOrder(TimeStampedModel):
 
     class Meta:
         ordering = ["-created_at"]
+
+
+class PurchaseOrderLine(TimeStampedModel):
+    """Purchase-order quantity/cost detail used for receiving and invoice matching."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    purchase_order = models.ForeignKey(
+        PurchaseOrder, on_delete=models.CASCADE, related_name="lines"
+    )
+    product = models.ForeignKey(
+        Product, on_delete=models.PROTECT, related_name="purchase_order_lines"
+    )
+    quantity_ordered = models.PositiveIntegerField()
+    quantity_received = models.PositiveIntegerField(default=0)
+    unit_cost = models.DecimalField(max_digits=12, decimal_places=2)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(quantity_ordered__gt=0), name="po_line_qty_positive"
+            ),
+            models.CheckConstraint(
+                condition=Q(quantity_received__lte=F("quantity_ordered")),
+                name="po_line_received_lte_ordered",
+            ),
+        ]
+        unique_together = (("purchase_order", "product"),)
+
+    @property
+    def line_total(self) -> Decimal:
+        return self.unit_cost * self.quantity_ordered
 
 
 class InvoiceDraft(TimeStampedModel):

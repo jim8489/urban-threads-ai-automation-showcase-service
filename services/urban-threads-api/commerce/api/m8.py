@@ -208,6 +208,14 @@ class PurchaseOrderListAPIView(APIView):
                         "currency": row.currency,
                         "total_amount": str(row.total_amount),
                         "status": row.status,
+                        "line_items": [
+                            {"id": str(line.id), "sku": line.product.sku,
+                             "product_name": line.product.name,
+                             "quantity_ordered": line.quantity_ordered,
+                             "quantity_received": line.quantity_received,
+                             "unit_cost": str(line.unit_cost)}
+                            for line in row.lines.select_related("product").all()
+                        ],
                     }
                     for row in rows[:50]
                 ]
@@ -291,6 +299,54 @@ class InvoiceDraftCreateAPIView(APIView):
                 {"detail": "Invoice number and SHA-256 source-document hash are required"},
                 status=422,
             )
+        raw_lines = request.data.get("line_items")
+        if not isinstance(raw_lines, list) or not 1 <= len(raw_lines) <= 100:
+            return Response(
+                {"detail": "Structured invoice line items are required for three-way matching"},
+                status=422,
+            )
+        po_lines = {
+            line.product.sku.casefold(): line
+            for line in purchase_order.lines.select_related("product").all()
+        }
+        validated_lines = []
+        line_sum = Decimal("0.00")
+        for item in raw_lines:
+            if not isinstance(item, dict):
+                return Response({"detail": "Invoice line item format is invalid"}, status=422)
+            sku = str(item.get("sku", "")).strip()
+            po_line = po_lines.get(sku.casefold())
+            try:
+                quantity = int(item.get("quantity"))
+                unit_price = Decimal(str(item.get("unit_price")))
+                line_total = Decimal(str(item.get("line_total")))
+            except (TypeError, ValueError, InvalidOperation):
+                return Response(
+                    {"detail": "Invoice line item quantity or amount is invalid"}, status=422
+                )
+            if (po_line is None or quantity < 1 or quantity > po_line.quantity_received
+                    or unit_price != po_line.unit_cost or line_total != unit_price * quantity):
+                return Response(
+                    {
+                        "detail": (
+                            f"Invoice line {sku or '(unknown SKU)'} does not match "
+                            "received PO quantities/cost"
+                        )
+                    },
+                    status=422,
+                )
+            validated_lines.append(
+                {
+                    "sku": sku,
+                    "description": str(item.get("description", ""))[:180],
+                    "quantity": quantity,
+                    "unit_price": str(unit_price),
+                    "line_total": str(line_total),
+                }
+            )
+            line_sum += line_total
+        if abs(line_sum - subtotal) > Decimal("0.01"):
+            return Response({"detail": "Invoice item totals do not equal the subtotal"}, status=422)
         same_source = InvoiceDraft.objects.filter(source_document_sha256=source_hash).first()
         if same_source is not None:
             if (
@@ -322,9 +378,7 @@ class InvoiceDraftCreateAPIView(APIView):
                 "total": total,
                 "invoice_date": str(request.data.get("invoice_date", ""))[:32],
                 "source_document_sha256": source_hash,
-                "line_items": request.data.get("line_items", [])
-                if isinstance(request.data.get("line_items", []), list)
-                else [],
+                "line_items": validated_lines,
                 "status": "draft",
             },
         )

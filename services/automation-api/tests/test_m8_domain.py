@@ -18,6 +18,7 @@ from app.modules.workflow_service import (
 )
 
 
+
 def test_invoice_extraction_and_arithmetic_validation() -> None:
     text = (
         "Supplier: Demo Garments Ltd\n"
@@ -27,24 +28,51 @@ def test_invoice_extraction_and_arithmetic_validation() -> None:
         "Invoice Date: 2026-12-01\n"
         "Subtotal: 1000.00\n"
         "VAT: 150.00\n"
-        "Grand Total: 1150.00"
+        "Grand Total: 1150.00\n"
+        "ITEM: SKU-001 | Cotton T-Shirt | 10 | 100.00 | 1000.00"
     )
     fields = InvoiceFields.from_text(text)
+
     assert fields.invoice_number == "INV-2048"
     assert fields.total == Decimal("1150.00")
+    assert len(fields.line_items) == 1
+    assert fields.line_items[0].sku == "SKU-001"
+
+    purchase_order = {
+        "supplier_name": "Demo Garments Ltd",
+        "currency": "BDT",
+        "total_amount": "1200.00",
+        "line_items": [
+            {
+                "sku": "SKU-001",
+                "quantity_received": 10,
+                "unit_cost": "100.00",
+            }
+        ],
+    }
+
     assert (
         validate_invoice_fields(
             fields,
             supplier={"name": "Demo Garments Ltd"},
-            purchase_order={
-                "supplier_name": "Demo Garments Ltd",
-                "currency": "BDT",
-                "total_amount": "1200.00",
-            },
+            purchase_order=purchase_order,
         )
         == []
     )
+
+    # Header-only invoices must require manual review.
+    header_only = InvoiceFields.from_text(
+        text.split("ITEM:")[0].strip()
+    )
+    issues = validate_invoice_fields(
+        header_only,
+        supplier={"name": "Demo Garments Ltd"},
+        purchase_order=purchase_order,
+    )
+    assert any("manual review is required" in issue for issue in issues)
+
     assert validate_invoice_fields(fields, supplier=None, purchase_order=None)
+
 
 
 @pytest.mark.asyncio

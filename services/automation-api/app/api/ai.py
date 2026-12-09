@@ -3,9 +3,13 @@
 import asyncio
 import json
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime
+from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Body, Header, HTTPException, Query, Request, Response
+from fastapi import (
+    APIRouter, Body, File, Header, HTTPException, Query, Request, Response, UploadFile,
+)
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from starlette.responses import StreamingResponse
@@ -18,7 +22,7 @@ from app.api.dependencies import (
 )
 from app.core.config import settings
 from app.db.session import SessionLocal
-from app.modules.ai_models import AIMessage, AISettings, WidgetInstallation
+from app.modules.ai_models import AIMessage, AISettings, KnowledgeDocument, WidgetInstallation
 from app.modules.ai_schemas import (
     AIActionApprovalRead,
     AIActionRejectRequest,
@@ -37,6 +41,8 @@ from app.modules.ai_schemas import (
     WidgetMessageRead,
     WidgetSessionRead,
 )
+from app.modules.knowledge_ingestion import KnowledgeIngestionError, ingest_knowledge_file
+from app.modules.audit_service import record_audit_event
 from app.modules.ai_service import (
     AIAuthenticationError,
     AIConfigurationError,
@@ -82,6 +88,86 @@ from app.modules.usage_service import (
 
 router = APIRouter(tags=["AI automation"])
 
+# PATCH234_KNOWLEDGE_FILE_ROUTE
+
+# This file is a source fragment copied into app/api/ai.py by the installer.
+@router.post(
+    "/api/v1/organizations/{organization_id}/ai/knowledge-files",
+    response_model=KnowledgeDocumentRead,
+    status_code=201,
+)
+async def upload_knowledge_file(
+    organization_id: UUID,
+    request: Request,
+    identity: CsrfProtectedIdentity,
+    session: DatabaseSession,
+    file: UploadFile = File(...),  # noqa: B008
+) -> KnowledgeDocumentRead:
+    ensure_allowed_origin(request)
+    await require_member(session, identity, organization_id, admin=True)
+    await assert_feature_enabled(
+        session, organization_id=organization_id, entitlement_key="knowledge_assistant"
+    )
+    filename = file.filename or "knowledge.txt"
+    raw = await file.read(10 * 1024 * 1024 + 1)
+    await file.close()
+    if len(raw) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Knowledge file exceeds the 10 MB upload limit")
+    try:
+        row = await ingest_knowledge_file(
+            session, organization_id=organization_id, actor_user_id=identity.user.id,
+            filename=filename,
+            content_type=file.content_type or "application/octet-stream",
+            raw=raw,
+        )
+        record_audit_event(
+            session, action="ai.knowledge_file.ingested", actor_user_id=identity.user.id,
+            organization_id=organization_id, resource_type="ai_knowledge_document",
+            resource_id=str(row.id),
+            details={"filename": row.source_filename, "chunk_count": row.chunk_count},
+        )
+        await session.commit()
+        await session.refresh(row)
+        return KnowledgeDocumentRead.model_validate(row, from_attributes=True)
+    except KnowledgeIngestionError as exc:
+        await session.rollback()
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except IntegrityError as exc:
+        await session.rollback()
+        raise HTTPException(status_code=409, detail="This knowledge source already exists.") from exc
+
+
+@router.post(
+    "/api/v1/organizations/{organization_id}/ai/knowledge-files/{document_id}/archive",
+    status_code=200,
+)
+async def archive_knowledge_file(
+    organization_id: UUID,
+    document_id: UUID,
+    request: Request,
+    identity: CsrfProtectedIdentity,
+    session: DatabaseSession,
+) -> dict[str, Any]:
+    ensure_allowed_origin(request)
+    await require_member(session, identity, organization_id, admin=True)
+    row = await session.scalar(select(KnowledgeDocument).where(
+        KnowledgeDocument.organization_id == organization_id,
+        KnowledgeDocument.id == document_id,
+    ))
+    if row is None:
+        raise HTTPException(status_code=404, detail="Knowledge source not found")
+    if row.archived_at is None:
+        row.archived_at = datetime.now(UTC)
+        record_audit_event(
+            session, action="ai.knowledge_file.archived", actor_user_id=identity.user.id,
+            organization_id=organization_id, resource_type="ai_knowledge_document",
+            resource_id=str(row.id),
+        )
+        await session.commit()
+        await session.refresh(row)
+    return {"id": str(row.id), "archived_at": row.archived_at}
+
+
 
 def ensure_allowed_origin(request: Request) -> None:
     origin = request.headers.get("Origin")
@@ -89,12 +175,28 @@ def ensure_allowed_origin(request: Request) -> None:
         raise HTTPException(status_code=403, detail="Request origin is not allowed")
 
 
-def validate_widget_request_origin(request: Request, allowed_origins: list[str]) -> None:
-    """Validate both the iframe origin and its actual embedding website origin."""
-    validate_widget_origin(request.headers.get("Origin"), allowed_origins)
+def validate_widget_request_origin(
+    request: Request,
+    allowed_origins: list[str],
+) -> None:
+    """Require both the iframe and embedding website to be allowlisted."""
+
+    validate_widget_origin(
+        request.headers.get("Origin"),
+        allowed_origins,
+    )
+
     host_origin = request.headers.get("X-Widget-Host-Origin")
-    if host_origin:
-        validate_widget_origin(host_origin, allowed_origins)
+
+    if not host_origin:
+        raise AIOriginError(
+            "The widget request must include its embedding website origin."
+        )
+
+    validate_widget_origin(
+        host_origin,
+        allowed_origins,
+    )
 
 
 async def require_member(

@@ -15,6 +15,9 @@ from commerce.models import (
     ShipmentTrackingEvent,
     Supplier,
     SupportTicket,
+    ProductVariant,
+    PurchaseOrderLine,
+    StockMovement,
 )
 
 
@@ -28,6 +31,11 @@ class CategoryAdmin(admin.ModelAdmin):
 class InventoryInline(admin.StackedInline):
     model = Inventory
     extra = 0
+    can_delete = False
+    readonly_fields = ("quantity_on_hand", "quantity_reserved", "reorder_level")
+
+    def has_add_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(Product)
@@ -137,6 +145,69 @@ class BusinessOutboxEventAdmin(admin.ModelAdmin):
         "created_at",
         "updated_at",
     )
+
+
+@admin.register(ProductVariant)
+class ProductVariantAdmin(admin.ModelAdmin):
+    list_display = (
+        "sku", "product", "option_name", "option_value", "quantity_on_hand",
+        "quantity_reserved",
+    )
+    search_fields = ("sku", "product__name")
+    readonly_fields = ("id", "quantity_on_hand", "quantity_reserved")
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(PurchaseOrderLine)
+class PurchaseOrderLineAdmin(admin.ModelAdmin):
+    list_display = (
+        "purchase_order", "product", "quantity_ordered", "quantity_received", "unit_cost"
+    )
+    search_fields = ("purchase_order__po_number", "product__sku")
+    readonly_fields = (
+        "id", "purchase_order", "product", "quantity_ordered",
+        "quantity_received", "unit_cost", "created_at", "updated_at",
+    )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def has_view_permission(self, request, obj=None):
+        return request.user.is_staff
+
+
+@admin.register(StockMovement)
+class StockMovementAdmin(admin.ModelAdmin):
+    list_display = (
+        "product", "variant", "movement_type", "quantity_delta", "reference",
+        "created_by", "created_at",
+    )
+    list_filter = ("movement_type",)
+    search_fields = ("product__sku", "reference")
+    readonly_fields = (
+        "id", "product", "variant", "movement_type", "quantity_delta", "reference",
+        "note", "created_by", "created_at",
+    )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def has_view_permission(self, request, obj=None):
+        return request.user.is_staff
 
 
 @admin.register(SupportTicket)

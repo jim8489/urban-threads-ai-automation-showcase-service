@@ -3,6 +3,12 @@ from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 from rest_framework.routers import DefaultRouter
 
+from commerce.api.merchant import (
+    MerchantCollectionAPIView, MerchantCsrfAPIView, MerchantDashboardAPIView,
+    MerchantDetailAPIView, MerchantLoginAPIView, MerchantLogoutAPIView, MerchantMeAPIView,
+    MerchantPurchaseOrderReceiveAPIView, MerchantShipmentEventAPIView,
+    MerchantStockAdjustmentAPIView, MerchantStockMovementListAPIView,
+)
 from commerce.api.m8 import (
     BusinessAnalyticsAPIView,
     CRMLeadActivityAPIView,
@@ -37,6 +43,38 @@ router.register("orders", OrderViewSet, basename="order")
 router.register("tickets", SupportTicketViewSet, basename="ticket")
 
 urlpatterns = [
+    path("api/v1/merchant/auth/csrf/", MerchantCsrfAPIView.as_view(), name="merchant-csrf"),
+    path("api/v1/merchant/auth/login/", MerchantLoginAPIView.as_view(), name="merchant-login"),
+    path("api/v1/merchant/auth/logout/", MerchantLogoutAPIView.as_view(), name="merchant-logout"),
+    path("api/v1/merchant/auth/me/", MerchantMeAPIView.as_view(), name="merchant-me"),
+    path(
+        "api/v1/merchant/dashboard/", MerchantDashboardAPIView.as_view(),
+        name="merchant-dashboard",
+    ),
+    path(
+        "api/v1/merchant/<slug:resource>/", MerchantCollectionAPIView.as_view(),
+        name="merchant-collection",
+    ),
+    path(
+        "api/v1/merchant/<slug:resource>/<uuid:object_id>/", MerchantDetailAPIView.as_view(),
+        name="merchant-detail",
+    ),
+    path(
+        "api/v1/merchant/products/<uuid:product_id>/stock/",
+        MerchantStockAdjustmentAPIView.as_view(), name="merchant-stock-adjustment",
+    ),
+    path(
+        "api/v1/merchant/products/<uuid:product_id>/stock-movements/",
+        MerchantStockMovementListAPIView.as_view(), name="merchant-stock-movements",
+    ),
+    path(
+        "api/v1/merchant/purchase-orders/<uuid:purchase_order_id>/receive/",
+        MerchantPurchaseOrderReceiveAPIView.as_view(), name="merchant-po-receive",
+    ),
+    path(
+        "api/v1/merchant/shipments/<uuid:shipment_id>/events/",
+        MerchantShipmentEventAPIView.as_view(), name="merchant-shipment-event",
+    ),
     path("admin/", admin.site.urls),
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
     path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),

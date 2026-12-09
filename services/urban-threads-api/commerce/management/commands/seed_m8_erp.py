@@ -4,7 +4,7 @@ from decimal import Decimal
 
 from django.core.management.base import BaseCommand
 
-from commerce.models import Order, PurchaseOrder, Shipment, Supplier
+from commerce.models import Order, Product, PurchaseOrder, PurchaseOrderLine, Shipment, Supplier
 
 
 class Command(BaseCommand):
@@ -28,6 +28,23 @@ class Command(BaseCommand):
                 "status": "open",
             },
         )
+        # Do not infer line details from an old header-only purchase order.
+        # Add one deterministic explicit line only when a compatible demo product exists.
+        if not po.lines.exists():
+            product = Product.objects.filter(currency=po.currency).order_by("sku").first()
+            if product is not None:
+                PurchaseOrderLine.objects.get_or_create(
+                    purchase_order=po,
+                    product=product,
+                    defaults={
+                        "quantity_ordered": 10,
+                        "quantity_received": 0,
+                        "unit_cost": (po.total_amount / Decimal("10")).quantize(
+                            Decimal("0.01")
+                        ),
+                    },
+                )
+
         order = Order.objects.order_by("-created_at").first()
         if order is not None:
             Shipment.objects.get_or_create(

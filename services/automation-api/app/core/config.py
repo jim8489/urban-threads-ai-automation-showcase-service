@@ -213,8 +213,41 @@ class Settings(BaseSettings):
         validation_alias="WEBHOOK_PAYLOAD_RETENTION_DAYS",
     )
 
+    # Tenant knowledge embeddings. Disabled by default; lexical search remains available.
+    rag_embedding_enabled: bool = Field(default=False, validation_alias="RAG_EMBEDDING_ENABLED")
+    rag_embedding_base_url: str = Field(
+        default="http://host.docker.internal:11434/api/embed",
+        validation_alias="RAG_EMBEDDING_BASE_URL",
+    )
+    rag_embedding_model: str = Field(default="bge-m3", validation_alias="RAG_EMBEDDING_MODEL")
+    rag_embedding_dimensions: int = Field(
+        default=1024, ge=1024, le=1024, validation_alias="RAG_EMBEDDING_DIMENSIONS"
+    )
+
     # M8/M9 global emergency stop. Defaults off in the local showcase.
     ai_global_kill_switch: bool = Field(default=False, validation_alias="AI_GLOBAL_KILL_SWITCH")
+
+    # Patch 5-7 connector monitoring and operations alert thresholds.
+    integration_health_check_interval_seconds: int = Field(
+        default=300, ge=30, le=86400,
+        validation_alias="INTEGRATION_HEALTH_CHECK_INTERVAL_SECONDS",
+    )
+    integration_health_check_timeout_seconds: float = Field(
+        default=10.0, ge=1.0, le=60.0,
+        validation_alias="INTEGRATION_HEALTH_CHECK_TIMEOUT_SECONDS",
+    )
+    integration_health_check_batch_size: int = Field(
+        default=50, ge=1, le=500,
+        validation_alias="INTEGRATION_HEALTH_CHECK_BATCH_SIZE",
+    )
+    operations_alert_failure_threshold: int = Field(
+        default=3, ge=2, le=10,
+        validation_alias="OPERATIONS_ALERT_FAILURE_THRESHOLD",
+    )
+    operations_usage_warning_percent: int = Field(
+        default=80, ge=50, le=99,
+        validation_alias="OPERATIONS_USAGE_WARNING_PERCENT",
+    )
 
     # M5 AI provider: operator-managed, never tenant-configurable.
     ai_llm_base_url: str = Field(

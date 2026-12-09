@@ -44,6 +44,7 @@ from app.modules.m8_models import (
     WorkflowRun,
     WorkflowStepExecution,
 )
+from app.modules.agent_checkpoint_models import AgentCheckpoint
 from app.modules.m8_schemas import (
     AgentOrderInvestigationCreate,
     AgentRunRead,
@@ -507,7 +508,9 @@ async def upload_invoice_document(
                             "total": str(fields.total),
                             "invoice_date": fields.invoice_date or "",
                             "source_document_sha256": digest,
-                            "line_items": [],
+                            "line_items": [
+                                item.model_dump(mode="json") for item in fields.line_items
+                            ],
                         }
                     )
                 finally:
@@ -850,7 +853,9 @@ async def retry_workflow_run(
             status_code=409, detail="Only failed or dead-letter workflow runs can be retried"
         )
     row.status = "queued"
-    row.attempt_count = max(row.attempt_count, 3)
+    row.retry_generation = row.attempt_count
+    row.finished_at = None
+    row.result_json = None
     row.last_error_code = None
     row.next_attempt_at = datetime.now(UTC)
     row.locked_until = None
@@ -889,6 +894,9 @@ async def list_workflow_actions(
             "title": row.title,
             "payload_json": row.payload_json,
             "delivery_state": row.delivery_state,
+            "delivery_attempt_count": row.delivery_attempt_count,
+            "delivered_at": row.delivered_at,
+            "delivery_result": row.delivery_result_json,
             "created_at": row.created_at,
         }
         for row in rows.all()
@@ -936,7 +944,22 @@ async def run_order_investigation(
     try:
         from app.modules.m8_agent_graph import build_order_investigation_graph
 
-        graph = build_order_investigation_graph(connector)
+        async def persist_checkpoint(node_name: str, safe_state: dict[str, Any]) -> None:
+            previous = await session.scalar(
+                select(func.coalesce(func.max(AgentCheckpoint.node_index), 0)).where(
+                    AgentCheckpoint.organization_id == organization_id,
+                    AgentCheckpoint.agent_run_id == run.id,
+                )
+            )
+            session.add(AgentCheckpoint(
+                organization_id=organization_id, agent_run_id=run.id,
+                node_index=int(previous or 0) + 1, node_name=node_name,
+                status="completed", state_json=safe_state,
+                completed_at=datetime.now(UTC),
+            ))
+            await session.flush()
+
+        graph = build_order_investigation_graph(connector, checkpoint_callback=persist_checkpoint)
         state = await asyncio.wait_for(
             graph.ainvoke({"order_number": payload.order_number}, config={"recursion_limit": 3}),
             timeout=15.0,
@@ -950,8 +973,11 @@ async def run_order_investigation(
             "order": state.get("order"),
             "tool_count": 1,
             "read_only": True,
+            "write_tools_enabled": False,
             "graph_nodes": ["read_order", "summarize_facts"],
         }
+        from app.modules.agent_evaluation import evaluate_order_investigation
+        run.result_json["evaluation"] = evaluate_order_investigation(run.result_json)
         session.add(
             AgentToolCall(
                 organization_id=organization_id,
@@ -997,6 +1023,25 @@ async def run_order_investigation(
     await session.commit()
     await session.refresh(run)
     return AgentRunRead.model_validate(run, from_attributes=True)
+
+
+@router.get("/organizations/{organization_id}/agent-runs/{run_id}/checkpoints")
+async def list_agent_checkpoints(
+    organization_id: UUID, run_id: UUID, identity: CurrentIdentity, session: DatabaseSession
+) -> list[dict[str, Any]]:
+    await _member(session, identity, organization_id)
+    run = await session.scalar(select(AgentRun).where(
+        AgentRun.organization_id == organization_id, AgentRun.id == run_id
+    ))
+    if run is None:
+        raise HTTPException(status_code=404, detail="Agent run not found")
+    rows = await session.scalars(select(AgentCheckpoint).where(
+        AgentCheckpoint.organization_id == organization_id,
+        AgentCheckpoint.agent_run_id == run_id,
+    ).order_by(AgentCheckpoint.node_index))
+    return [{"id": row.id, "node_index": row.node_index, "node_name": row.node_name,
+        "status": row.status, "state_json": row.state_json, "error_code": row.error_code,
+        "started_at": row.started_at, "completed_at": row.completed_at} for row in rows.all()]
 
 
 @router.get("/organizations/{organization_id}/agent-runs", response_model=list[AgentRunRead])

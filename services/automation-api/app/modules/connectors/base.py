@@ -15,6 +15,7 @@ from app.modules.connector_schemas import (
 )
 from app.modules.integration_models import IntegrationConnection
 from app.modules.integration_schemas import UrbanThreadsProductPage
+from app.modules.observability import request_id_context
 
 
 class ConnectorError(RuntimeError):
@@ -123,6 +124,9 @@ class BaseHttpConnector:
         """Send a bounded JSON request with safe retries and no redirects."""
         safe_path = self._validate_path(path)
         headers = await self._request_headers()
+        request_id = request_id_context.get()
+        if request_id != "-":
+            headers["X-Request-ID"] = request_id
         if idempotency_key:
             headers["Idempotency-Key"] = idempotency_key
 

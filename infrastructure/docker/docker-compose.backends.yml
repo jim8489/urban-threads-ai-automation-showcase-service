@@ -15,6 +15,8 @@ services:
     depends_on:
       automation-db:
         condition: service_healthy
+    healthcheck:
+      disable: true
     restart: unless-stopped
 
   automation-webhook-worker:
@@ -31,6 +33,8 @@ services:
         condition: service_healthy
       urban-threads-api:
         condition: service_started
+    healthcheck:
+      disable: true
     restart: unless-stopped
 
   automation-crm-sync-worker:
@@ -47,6 +51,24 @@ services:
         condition: service_healthy
       urban-threads-api:
         condition: service_started
+    healthcheck:
+      disable: true
+    restart: unless-stopped
+
+  automation-notification-worker:
+    build:
+      context: ./services/automation-api
+    env_file: ./.env
+    environment:
+      APP_ENV: development
+      AUTOMATION_DATABASE_URL: >-
+        postgresql+asyncpg://${AUTOMATION_POSTGRES_USER}:${AUTOMATION_POSTGRES_PASSWORD}@automation-db:5432/${AUTOMATION_POSTGRES_DB}
+    command: ["python", "-m", "app.workflow_notification_worker"]
+    depends_on:
+      automation-db:
+        condition: service_healthy
+    healthcheck:
+      disable: true
     restart: unless-stopped
 
   urban-threads-outbox-worker:
@@ -66,6 +88,8 @@ services:
         condition: service_healthy
       automation-api:
         condition: service_started
+    healthcheck:
+      disable: true
     restart: unless-stopped
 
   automation-api:
@@ -79,6 +103,9 @@ services:
       AUTOMATION_DATABASE_URL: postgresql+asyncpg://${AUTOMATION_POSTGRES_USER}:${AUTOMATION_POSTGRES_PASSWORD}@automation-db:5432/${AUTOMATION_POSTGRES_DB}
       AUTOMATION_CORS_ORIGINS: http://localhost:3000,http://localhost:5173
       URBAN_THREADS_API_BASE_URL: http://urban-threads-api:8001
+      RAG_EMBEDDING_ENABLED: ${RAG_EMBEDDING_ENABLED:-false}
+      RAG_EMBEDDING_BASE_URL: http://host.docker.internal:11434/api/embed
+      RAG_EMBEDDING_MODEL: ${RAG_EMBEDDING_MODEL:-bge-m3}
 
     ports:
       - "127.0.0.1:8000:8000"

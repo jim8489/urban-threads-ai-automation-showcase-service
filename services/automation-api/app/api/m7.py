@@ -14,6 +14,7 @@ from app.api.dependencies import (
 )
 from app.core.config import settings
 from app.modules.ai_models import AIActionApproval, AIConversation, KnowledgeDocument
+from app.modules.ai_service import list_support_handoff_tickets
 from app.modules.audit_service import record_audit_event
 from app.modules.identity_models import OrganizationMembership, User
 from app.modules.integration_models import IntegrationConnection, WebhookDelivery
@@ -25,6 +26,7 @@ from app.modules.m7_schemas import (
     ConversationAssignmentUpdate,
     ConversationPrivateNoteCreate,
     ConversationPrivateNoteRead,
+    SupportHandoffTicketRead,
 )
 from app.modules.membership_service import can_read, can_write, get_active_membership
 
@@ -368,3 +370,30 @@ async def create_conversation_private_note(
     await session.commit()
     await session.refresh(row)
     return ConversationPrivateNoteRead.model_validate(row)
+
+
+@router.get(
+    "/organizations/{organization_id}/ai/handoff-tickets",
+    response_model=list[SupportHandoffTicketRead],
+)
+async def get_support_handoff_tickets(
+    organization_id: UUID,
+    identity: CurrentIdentity,
+    session: DatabaseSession,
+    status_filter: str | None = Query(
+        default=None,
+        alias="status",
+        pattern="^(open|resolved)$",
+    ),
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0, le=10000),
+) -> list[SupportHandoffTicketRead]:
+    await _membership(session, identity, organization_id)
+    rows = await list_support_handoff_tickets(
+        session,
+        organization_id=organization_id,
+        status_filter=status_filter,
+        limit=limit,
+        offset=offset,
+    )
+    return [SupportHandoffTicketRead.model_validate(row) for row in rows]

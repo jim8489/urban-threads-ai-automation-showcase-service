@@ -11,6 +11,15 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 
+class InvoiceLineItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    sku: str = Field(min_length=1, max_length=64)
+    description: str = Field(min_length=1, max_length=180)
+    quantity: int = Field(ge=1, le=1_000_000)
+    unit_price: Decimal = Field(ge=0)
+    line_total: Decimal = Field(ge=0)
+
+
 class InvoiceFields(BaseModel):
     model_config = ConfigDict(extra="forbid")
     invoice_number: str = Field(min_length=2, max_length=80)
@@ -21,6 +30,7 @@ class InvoiceFields(BaseModel):
     tax: Decimal = Field(ge=0)
     total: Decimal = Field(ge=0)
     invoice_date: str | None = Field(default=None, max_length=32)
+    line_items: list[InvoiceLineItem] = Field(default_factory=list, max_length=100)
 
     @classmethod
     def from_text(cls, content: str) -> InvoiceFields:
@@ -72,6 +82,28 @@ class InvoiceFields(BaseModel):
         date_match = re.search(
             r"(?:invoice\s*date|date)\s*[:#-]\s*([^\r\n]{4,32})", content, flags=re.IGNORECASE
         )
+        line_items: list[InvoiceLineItem] = []
+        item_pattern = re.compile(
+            r"^ITEM\s*:\s*([^|]{1,64})\s*\|\s*([^|]{1,180})\s*\|\s*(\d{1,7})\s*\|"
+            r"\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*\|\s*"
+            r"([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*$",
+            re.IGNORECASE | re.MULTILINE,
+        )
+        for match in item_pattern.finditer(content):
+            quantity = int(match.group(3))
+            unit_price = Decimal(match.group(4).replace(",", ""))
+            line_total = Decimal(match.group(5).replace(",", ""))
+            if unit_price * quantity != line_total:
+                raise ValueError("Invoice line arithmetic does not balance")
+            line_items.append(
+                InvoiceLineItem(
+                    sku=match.group(1).strip(),
+                    description=match.group(2).strip(),
+                    quantity=quantity,
+                    unit_price=unit_price,
+                    line_total=line_total,
+                )
+            )
         return cls(
             invoice_number=invoice_number,
             supplier_name=supplier,
@@ -81,6 +113,7 @@ class InvoiceFields(BaseModel):
             tax=tax,
             total=total,
             invoice_date=date_match.group(1).strip() if date_match else None,
+            line_items=line_items,
         )
 
 
@@ -155,6 +188,8 @@ def validate_invoice_fields(
     if purchase_order is None:
         issues.append("Purchase order was not matched to the connected ERP purchase-order register")
     else:
+        if not fields.line_items:
+            issues.append("Invoice has no explicit structured ITEM rows; manual review is required")
         po_supplier = str(purchase_order.get("supplier_name", "")).strip().casefold()
         if fields.supplier_name.strip().casefold() != po_supplier:
             issues.append("Invoice supplier does not match the purchase-order supplier")
@@ -165,4 +200,32 @@ def validate_invoice_fields(
                 issues.append("Invoice total exceeds the purchase-order total")
         except (InvalidOperation, ValueError):
             issues.append("Purchase-order total could not be validated")
+        po_lines = {
+            str(item.get("sku", "")).casefold(): item
+            for item in purchase_order.get("line_items", [])
+            if isinstance(item, dict)
+        }
+        line_sum = Decimal("0.00")
+        for invoice_line in fields.line_items:
+            po_line = po_lines.get(invoice_line.sku.casefold())
+            if po_line is None:
+                issues.append(
+                    f"Invoice SKU {invoice_line.sku} does not exist on the purchase order"
+                )
+                continue
+            try:
+                received = int(po_line.get("quantity_received", 0))
+                unit_cost = Decimal(str(po_line.get("unit_cost", "0")))
+            except (ValueError, TypeError, InvalidOperation):
+                issues.append(f"Purchase-order line for {invoice_line.sku} is invalid")
+                continue
+            if invoice_line.quantity > received:
+                issues.append(f"Invoice quantity exceeds received quantity for {invoice_line.sku}")
+            if invoice_line.unit_price != unit_cost:
+                issues.append(
+                    f"Invoice unit cost does not match purchase order for {invoice_line.sku}"
+                )
+            line_sum += invoice_line.line_total
+        if fields.line_items and abs(line_sum - fields.subtotal) > Decimal("0.01"):
+            issues.append("Invoice line totals do not equal the invoice subtotal")
     return issues

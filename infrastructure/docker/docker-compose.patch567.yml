@@ -1,0 +1,20 @@
+# Optional monitoring worker. Run from the repository root together with the
+# existing backend overlays; this service uses the Automation DB only.
+services:
+  automation-integration-monitor:
+    build:
+      context: ./services/automation-api
+    env_file: ./.env
+    environment:
+      APP_ENV: development
+      AUTOMATION_DATABASE_URL: postgresql+asyncpg://${AUTOMATION_POSTGRES_USER}:${AUTOMATION_POSTGRES_PASSWORD}@automation-db:5432/${AUTOMATION_POSTGRES_DB}
+      URBAN_THREADS_API_BASE_URL: http://urban-threads-api:8001
+    command: ["python", "-m", "app.integration_monitor_worker"]
+    depends_on:
+      automation-db:
+        condition: service_healthy
+      urban-threads-api:
+        condition: service_started
+    healthcheck:
+      disable: true
+    restart: unless-stopped

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { apiRequest } from "@/lib/auth-api";
+import { M9OperationsHealthPanel } from "@/components/m9/operations-health-panel";
 
 type Row = Record<string, unknown>;
 function asRows(value: unknown): Row[] {
@@ -653,6 +654,12 @@ export function M8ModulePanel({
             </p>
           )}
         </div>
+      )}
+      {(section === "analytics" || section === "integrations") && (
+        <M9OperationsHealthPanel
+          organizationId={organizationId}
+          csrfToken={csrfToken}
+        />
       )}
     </section>
   );

@@ -1,0 +1,6 @@
+# Apply with the normal compose files when the Patch 3 Alembic migration is ready.
+# Only the Automation API database needs pgvector; the Django database image is unchanged.
+# The existing named Automation PostgreSQL volume is reused and is never removed.
+services:
+  automation-db:
+    image: pgvector/pgvector:pg16

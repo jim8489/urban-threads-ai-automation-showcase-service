@@ -47,7 +47,8 @@ async def process_one() -> bool:
                 current = await retry_session.get(WorkflowRun, row.id)
                 if current is not None and current.status in {"queued", "retry_wait", "running"}:
                     current.attempt_count += 1
-                    current.status = "dead_letter" if current.attempt_count >= 3 else "retry_wait"
+                    cycle_attempts = current.attempt_count - current.retry_generation
+                    current.status = "dead_letter" if cycle_attempts >= 3 else "retry_wait"
                     current.last_error_code = "workflow_step_failed"
                     current.next_attempt_at = datetime.now(UTC) + timedelta(
                         seconds=min(300, 15 * current.attempt_count)

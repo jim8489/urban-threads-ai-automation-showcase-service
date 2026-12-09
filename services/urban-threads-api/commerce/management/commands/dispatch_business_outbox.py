@@ -62,9 +62,13 @@ class Command(BaseCommand):
         secret = getattr(settings, "AUTOMATION_WEBHOOK_SIGNING_SECRET", "")
         if not target or not secret:
             self.stdout.write(
-                "Business outbox is inactive: webhook target/secret are not configured."
+                "Business outbox is inactive: webhook target/secret "
+                "are not configured. Waiting."
             )
-            return
+            if options["once"]:
+                return
+            while True:
+                time.sleep(interval)
         parsed_target = urlsplit(target)
         if (
             parsed_target.scheme not in {"http", "https"}

@@ -4,9 +4,17 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.config import settings
+from app.modules.observability import metrics_registry
 from app.db.session import engine
 
 router = APIRouter(tags=["health"])
+
+
+@router.get("/metrics", summary="Low-cardinality process metrics")
+async def process_metrics() -> dict[str, object]:
+    """Return bounded process-local counters; no tenant labels or request data."""
+
+    return metrics_registry.snapshot()
 
 
 @router.get("/live", summary="Liveness probe")

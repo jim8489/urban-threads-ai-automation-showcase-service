@@ -44,6 +44,16 @@ WORKFLOW_CATALOG: tuple[dict[str, Any], ...] = (
         "trigger_event": "invoice.received",
         "steps": ["validate_invoice_reference", "create_internal_review_task", "complete"],
     },
+    {
+        "slug": "purchase-order-created",
+        "name": "Purchase order created",
+        "trigger_event": "purchase_order.created",
+        "steps": [
+            "validate_purchase_order_event",
+            "create_internal_purchase_order_task",
+            "complete",
+        ],
+    },
 )
 
 
@@ -103,6 +113,11 @@ def validate_workflow_payload(slug: str, payload: dict[str, Any]) -> dict[str, A
             {"order_number", "delay_days"},
         ),
         "supplier-invoice-review": ("invoice.received", {"document_id"}, {"document_id"}),
+        "purchase-order-created": (
+            "purchase_order.created",
+            {"purchase_order_number", "supplier", "total", "currency"},
+            {"purchase_order_number", "supplier", "total", "currency"},
+        ),
     }
     contract = contracts.get(slug)
     if contract is None:
@@ -154,6 +169,12 @@ def validate_workflow_payload(slug: str, payload: dict[str, Any]) -> dict[str, A
         except ValueError as exc:
             raise WorkflowInputError("invalid_document_id") from exc
         clean["document_id"] = document_id
+    if "purchase_order_number" in allowed:
+        po_number = _required_string(payload, "purchase_order_number", max_length=80)
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9/_-]{1,79}", po_number):
+            raise WorkflowInputError("invalid_purchase_order_number")
+        clean["purchase_order_number"] = po_number
+        clean["supplier"] = _required_string(payload, "supplier", max_length=160)
     if len(json.dumps(clean, separators=(",", ":"), ensure_ascii=False)) > 8192:
         raise WorkflowInputError("workflow_payload_too_large")
     return clean
@@ -197,11 +218,24 @@ def _execute_step(
     if step_key == "validate_invoice_reference":
         document = _required_string(payload, "document_id", max_length=36)
         return {"document_id": document, "validated": True}, None
+    if step_key == "validate_purchase_order_event":
+        po_number = _required_string(payload, "purchase_order_number", max_length=80)
+        supplier = _required_string(payload, "supplier", max_length=160)
+        amount = Decimal(str(payload.get("total")))
+        if not amount.is_finite() or amount < 0 or amount > Decimal("1000000000"):
+            raise WorkflowInputError("invalid_purchase_order_total")
+        return {
+            "purchase_order_number": po_number,
+            "supplier": supplier,
+            "total": format(amount, "f"),
+            "validated": True,
+        }, None
     if step_key in {
         "create_internal_follow_up",
         "create_internal_reorder_alert",
         "create_internal_escalation",
         "create_internal_review_task",
+        "create_internal_purchase_order_task",
     }:
         titles = {
             "create_internal_follow_up": ("order_follow_up", "New order follow-up"),
@@ -214,6 +248,9 @@ def _execute_step(
                 "Delayed shipment requires operator review",
             ),
             "create_internal_review_task": ("invoice_review", "Supplier invoice requires review"),
+            "create_internal_purchase_order_task": (
+                "purchase_order_created", "Purchase order ready for receiving"
+            ),
         }
         action_type, title = titles[step_key]
         safe_payload = {
@@ -229,12 +266,14 @@ def _execute_step(
                 "document_id",
                 "total",
                 "currency",
+                "purchase_order_number",
+                "supplier",
             }
         }
         return {
             "action_type": action_type,
             "title": title,
-            "delivery_state": "internal_record_only",
+            "delivery_state": "pending_simulation",
         }, {"action_type": action_type, "title": title, "payload": safe_payload}
     if step_key == "complete":
         return {"completed": True}, None
@@ -313,16 +352,23 @@ async def process_workflow_run(
             )
             session.add(step_row)
             if action is not None:
-                session.add(
-                    WorkflowAction(
-                        organization_id=run.organization_id,
-                        workflow_run_id=run.id,
-                        action_type=str(action["action_type"]),
-                        title=str(action["title"]),
-                        payload_json=dict(action["payload"]),
-                        delivery_state="internal_record_only",
+                existing_action = await session.scalar(
+                    select(WorkflowAction.id).where(
+                        WorkflowAction.workflow_run_id == run.id,
+                        WorkflowAction.action_type == str(action["action_type"]),
                     )
                 )
+                if existing_action is None:
+                    session.add(
+                        WorkflowAction(
+                            organization_id=run.organization_id,
+                            workflow_run_id=run.id,
+                            action_type=str(action["action_type"]),
+                            title=str(action["title"]),
+                            payload_json=dict(action["payload"]),
+                            delivery_state="pending_simulation",
+                        )
+                    )
             await session.flush()
         run.status = "succeeded"
         run.result_json = {

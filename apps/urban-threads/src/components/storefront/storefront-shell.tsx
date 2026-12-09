@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect } from "react";
+import { usePathname } from "next/navigation";
+import { Suspense, useEffect } from "react";
 import { CartProvider, useCart } from "./cart-context";
 
 function StoreHeader() {
@@ -15,6 +16,7 @@ function StoreHeader() {
         <nav className="store-nav" aria-label="Main navigation">
           <Link href="/shop">Shop</Link>
           <Link href="/track-order">Track order</Link>
+          <Link href="/business">Business</Link>
         </nav>
         <Link className="cart-link" href="/cart" aria-label={`Shopping bag, ${itemCount} items`}>
           Bag <span className="cart-count">{ready ? itemCount : "—"}</span>
@@ -54,13 +56,26 @@ function WidgetLoader() {
   return null;
 }
 
+function StorefrontShellContent({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const isBusinessWorkspace = pathname.startsWith("/business");
+
+  return (
+    <>
+      {!isBusinessWorkspace ? <StoreHeader /> : null}
+      <main className="store-main">{children}</main>
+      {!isBusinessWorkspace ? <StoreFooter /> : null}
+      {!isBusinessWorkspace ? <WidgetLoader /> : null}
+    </>
+  );
+}
+
 export function StorefrontShell({ children }: { children: React.ReactNode }) {
   return (
     <CartProvider>
-      <StoreHeader />
-      <main className="store-main">{children}</main>
-      <StoreFooter />
-      <WidgetLoader />
+      <Suspense fallback={<main className="store-main">{children}</main>}>
+        <StorefrontShellContent>{children}</StorefrontShellContent>
+      </Suspense>
     </CartProvider>
   );
 }

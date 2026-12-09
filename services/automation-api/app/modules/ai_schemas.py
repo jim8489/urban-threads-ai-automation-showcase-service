@@ -46,8 +46,15 @@ class KnowledgeDocumentRead(BaseModel):
     title: str
     content_sha256: str
     chunk_count: int
+    source_filename: str | None = None
+    source_content_type: str | None = None
+    processing_status: str = "indexed"
+    archived_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
+    source_filename: str | None = None
+    source_content_type: str | None = None
+    archived_at: datetime | None = None
 
 
 class WidgetInstallationCreate(BaseModel):
