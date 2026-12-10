@@ -251,11 +251,11 @@ class Settings(BaseSettings):
 
     # M5 AI provider: operator-managed, never tenant-configurable.
     ai_llm_base_url: str = Field(
-        default="http://127.0.0.1:11434/v1",
+        default="https://api.groq.com/openai/v1",
         validation_alias="AI_LLM_BASE_URL",
     )
     ai_llm_model: str = Field(
-        default="qwen2.5:3b",
+        default="openai/gpt-oss-120b",
         min_length=1,
         max_length=160,
         validation_alias="AI_LLM_MODEL",

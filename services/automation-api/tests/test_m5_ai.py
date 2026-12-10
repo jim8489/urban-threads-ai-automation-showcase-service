@@ -20,6 +20,7 @@ from app.modules.ai_retrieval import retrieve_knowledge
 from app.modules.ai_service import (
     AIAuthenticationError, AIOriginError, create_knowledge_document,
     create_widget_installation, create_widget_session, get_widget_conversation,
+    _classify_intent, _extract_product_search_query,
     hash_token, normalize_allowed_origins, normalize_origin,
     send_widget_message, split_knowledge, validate_widget_origin,
 )
@@ -164,11 +165,18 @@ async def test_widget_key_and_visitor_token_are_hash_only(
 
 class FakeCommerceConnector:
     def __init__(self, *, orders: list[NormalizedOrder] | None = None,
-                 customers: list[NormalizedCustomer] | None = None) -> None:
+                 customers: list[NormalizedCustomer] | None = None,
+                 products: list[object] | None = None) -> None:
         self.orders = orders or []
         self.customers = customers or []
+        self.products = products or []
+        self.product_searches: list[str | None] = []
         self.closed = False
         self.verification_requests: list[tuple[str, str]] = []
+
+    async def list_products(self, search: str | None = None) -> SimpleNamespace:
+        self.product_searches.append(search)
+        return SimpleNamespace(results=self.products)
 
     async def find_orders(self, search: str) -> list[NormalizedOrder]:
         return self.orders
@@ -191,6 +199,96 @@ class FakeCommerceConnector:
 
     async def aclose(self) -> None:
         self.closed = True
+
+
+@pytest.mark.parametrize(
+    ("content", "expected_search"),
+    [
+        ("Everyday Canvas Tote", "everyday canvas tote"),
+        (
+            "Tell me about this product Everyday Canvas Tote",
+            "everyday canvas tote",
+        ),
+        ("What products do you sell?", None),
+        ("What kinds of products do you have?", None),
+        ("Do you have products?", None),
+        ("What do you sell?", None),
+    ],
+)
+@pytest.mark.asyncio
+async def test_widget_product_lookup_normalizes_customer_queries(
+    test_session_factory: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+    content: str,
+    expected_search: str | None,
+) -> None:
+    import app.modules.ai_service as ai_service
+
+    product = SimpleNamespace(
+        name="Everyday Canvas Tote",
+        sku="UT-TOTE-001",
+        price="450.00",
+        currency="BDT",
+        description="A reusable everyday canvas tote.",
+        inventory=SimpleNamespace(in_stock=True),
+    )
+    fake = FakeCommerceConnector(products=[product])
+
+    async def fake_connector(
+        *_args: object, **_kwargs: object
+    ) -> FakeCommerceConnector:
+        return fake
+
+    monkeypatch.setattr(ai_service, "_get_connector", fake_connector)
+
+    async with test_session_factory() as session:
+        organization, user = await create_identity(
+            session, f"product-lookup-{uuid4().hex[:8]}"
+        )
+        widget, _key = await create_widget_installation(
+            session,
+            organization_id=organization.id,
+            actor_user_id=user.id,
+            name="Storefront",
+            allowed_origins=["http://localhost:3001"],
+        )
+        conversation, visitor_token, _ = await create_widget_session(
+            session, widget=widget, client_ip="127.0.0.1"
+        )
+
+        reply, _conversation, duplicate = await send_widget_message(
+            session,
+            conversation_id=conversation.id,
+            visitor_token=visitor_token,
+            client_message_id=uuid4(),
+            content=content,
+            client_ip="127.0.0.1",
+        )
+
+        assert duplicate is False
+        assert reply.intent == "product_lookup"
+        assert fake.product_searches == [expected_search]
+        assert "Everyday Canvas Tote" in reply.content
+        assert "450.00 BDT" in reply.content
+        assert "In stock" in reply.content
+        assert reply.citations_json[0]["sku"] == "UT-TOTE-001"
+        assert fake.closed is True
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "hi",
+        "hello",
+        "good morning",
+        "Can you help me?",
+        "What is your return policy?",
+    ],
+)
+def test_product_intent_does_not_capture_greetings_or_store_policies(
+    content: str,
+) -> None:
+    assert _classify_intent(content) != "product_lookup"
 
 
 @pytest.mark.asyncio
@@ -433,6 +531,8 @@ async def test_ai_provider_uses_bounded_openai_compatible_request(
         payload = json.loads(request.content)
         assert request.url.path == "/v1/chat/completions"
         assert payload["model"] == "test-model"
+        assert payload["max_completion_tokens"] == settings.ai_llm_max_tokens
+        assert "max_tokens" not in payload
         return httpx.Response(200, json={"choices": [{"message": {"content": "Hello from test."}}]})
 
     provider = AIChatProvider(transport=httpx.MockTransport(handler))

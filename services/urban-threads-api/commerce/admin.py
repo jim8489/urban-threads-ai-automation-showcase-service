@@ -10,14 +10,14 @@ from commerce.models import (
     Order,
     OrderItem,
     Product,
+    ProductVariant,
     PurchaseOrder,
+    PurchaseOrderLine,
     Shipment,
     ShipmentTrackingEvent,
+    StockMovement,
     Supplier,
     SupportTicket,
-    ProductVariant,
-    PurchaseOrderLine,
-    StockMovement,
 )
 
 
@@ -150,7 +150,11 @@ class BusinessOutboxEventAdmin(admin.ModelAdmin):
 @admin.register(ProductVariant)
 class ProductVariantAdmin(admin.ModelAdmin):
     list_display = (
-        "sku", "product", "option_name", "option_value", "quantity_on_hand",
+        "sku",
+        "product",
+        "option_name",
+        "option_value",
+        "quantity_on_hand",
         "quantity_reserved",
     )
     search_fields = ("sku", "product__name")
@@ -163,12 +167,22 @@ class ProductVariantAdmin(admin.ModelAdmin):
 @admin.register(PurchaseOrderLine)
 class PurchaseOrderLineAdmin(admin.ModelAdmin):
     list_display = (
-        "purchase_order", "product", "quantity_ordered", "quantity_received", "unit_cost"
+        "purchase_order",
+        "product",
+        "quantity_ordered",
+        "quantity_received",
+        "unit_cost",
     )
     search_fields = ("purchase_order__po_number", "product__sku")
     readonly_fields = (
-        "id", "purchase_order", "product", "quantity_ordered",
-        "quantity_received", "unit_cost", "created_at", "updated_at",
+        "id",
+        "purchase_order",
+        "product",
+        "quantity_ordered",
+        "quantity_received",
+        "unit_cost",
+        "created_at",
+        "updated_at",
     )
 
     def has_add_permission(self, request):
@@ -187,14 +201,26 @@ class PurchaseOrderLineAdmin(admin.ModelAdmin):
 @admin.register(StockMovement)
 class StockMovementAdmin(admin.ModelAdmin):
     list_display = (
-        "product", "variant", "movement_type", "quantity_delta", "reference",
-        "created_by", "created_at",
+        "product",
+        "variant",
+        "movement_type",
+        "quantity_delta",
+        "reference",
+        "created_by",
+        "created_at",
     )
     list_filter = ("movement_type",)
     search_fields = ("product__sku", "reference")
     readonly_fields = (
-        "id", "product", "variant", "movement_type", "quantity_delta", "reference",
-        "note", "created_by", "created_at",
+        "id",
+        "product",
+        "variant",
+        "movement_type",
+        "quantity_delta",
+        "reference",
+        "note",
+        "created_by",
+        "created_at",
     )
 
     def has_add_permission(self, request):

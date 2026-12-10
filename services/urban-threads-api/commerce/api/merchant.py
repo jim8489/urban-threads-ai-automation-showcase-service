@@ -5,6 +5,7 @@ mutation uses Django SessionAuthentication, which enforces CSRF for sessions.
 Only active staff users can access this API; AUTOMATION_SERVICE_TOKEN is never
 accepted here and is never returned to the browser.
 """
+
 from __future__ import annotations
 
 import json
@@ -36,7 +37,6 @@ from commerce.models import (
     Lead,
     LeadActivity,
     Order,
-    OrderItem,
     Product,
     ProductVariant,
     PurchaseOrder,
@@ -75,52 +75,100 @@ def _product_data(row: Product) -> dict[str, Any]:
     stock = getattr(row, "inventory", None)
     variants = row.variants.all().order_by("sku")
     return {
-        "id": str(row.id), "category_id": str(row.category_id), "category_name": row.category.name,
-        "sku": row.sku, "slug": row.slug, "name": row.name, "description": row.description,
-        "price": str(row.price), "currency": row.currency, "status": row.status,
-        "image_url": row.image_url, "attributes": row.attributes,
-        "inventory": None if stock is None else {
+        "id": str(row.id),
+        "category_id": str(row.category_id),
+        "category_name": row.category.name,
+        "sku": row.sku,
+        "slug": row.slug,
+        "name": row.name,
+        "description": row.description,
+        "price": str(row.price),
+        "currency": row.currency,
+        "status": row.status,
+        "image_url": row.image_url,
+        "attributes": row.attributes,
+        "inventory": None
+        if stock is None
+        else {
             "quantity_on_hand": stock.quantity_on_hand,
             "quantity_reserved": stock.quantity_reserved,
-            "available_quantity": stock.available_quantity, "reorder_level": stock.reorder_level,
+            "available_quantity": stock.available_quantity,
+            "reorder_level": stock.reorder_level,
         },
-        "variants": [{"id": str(v.id), "sku": v.sku, "option_name": v.option_name,
-            "option_value": v.option_value, "price_delta": str(v.price_delta),
-            "quantity_on_hand": v.quantity_on_hand, "quantity_reserved": v.quantity_reserved,
-            "available_quantity": max(0, v.quantity_on_hand - v.quantity_reserved),
-        } for v in variants],
-        "created_at": row.created_at, "updated_at": row.updated_at,
+        "variants": [
+            {
+                "id": str(v.id),
+                "sku": v.sku,
+                "option_name": v.option_name,
+                "option_value": v.option_value,
+                "price_delta": str(v.price_delta),
+                "quantity_on_hand": v.quantity_on_hand,
+                "quantity_reserved": v.quantity_reserved,
+                "available_quantity": max(0, v.quantity_on_hand - v.quantity_reserved),
+            }
+            for v in variants
+        ],
+        "created_at": row.created_at,
+        "updated_at": row.updated_at,
     }
 
 
 def _order_data(row: Order) -> dict[str, Any]:
     return {
-        "id": str(row.id), "order_number": row.order_number, "status": row.status,
-        "payment_status": row.payment_status, "currency": row.currency,
+        "id": str(row.id),
+        "order_number": row.order_number,
+        "status": row.status,
+        "payment_status": row.payment_status,
+        "currency": row.currency,
         "subtotal": str(row.subtotal),
         "shipping_fee": str(row.shipping_fee),
         "total": str(row.total),
-        "shipping_city": row.shipping_city, "tracking_reference": row.tracking_reference,
-        "customer": {"id": str(row.customer_id), "email": row.customer.email,
-            "first_name": row.customer.first_name, "last_name": row.customer.last_name},
-        "items": [{"product_id": str(i.product_id), "sku": i.product.sku,
-            "product_name": i.product.name, "quantity": i.quantity,
-            "unit_price": str(i.unit_price), "line_total": str(i.line_total)}
-            for i in row.items.select_related("product").all()],
-        "created_at": row.created_at, "updated_at": row.updated_at,
+        "shipping_city": row.shipping_city,
+        "tracking_reference": row.tracking_reference,
+        "customer": {
+            "id": str(row.customer_id),
+            "email": row.customer.email,
+            "first_name": row.customer.first_name,
+            "last_name": row.customer.last_name,
+        },
+        "items": [
+            {
+                "product_id": str(i.product_id),
+                "sku": i.product.sku,
+                "product_name": i.product.name,
+                "quantity": i.quantity,
+                "unit_price": str(i.unit_price),
+                "line_total": str(i.line_total),
+            }
+            for i in row.items.select_related("product").all()
+        ],
+        "created_at": row.created_at,
+        "updated_at": row.updated_at,
     }
 
 
 def _po_data(row: PurchaseOrder) -> dict[str, Any]:
     return {
-        "id": str(row.id), "po_number": row.po_number, "supplier_id": str(row.supplier_id),
-        "supplier_name": row.supplier.name, "currency": row.currency,
-        "total_amount": str(row.total_amount), "status": row.status,
-        "lines": [{"id": str(line.id), "product_id": str(line.product_id),
-            "sku": line.product.sku, "product_name": line.product.name,
-            "quantity_ordered": line.quantity_ordered, "quantity_received": line.quantity_received,
-            "unit_cost": str(line.unit_cost), "line_total": str(line.line_total)}
-            for line in row.lines.select_related("product").all()],
+        "id": str(row.id),
+        "po_number": row.po_number,
+        "supplier_id": str(row.supplier_id),
+        "supplier_name": row.supplier.name,
+        "currency": row.currency,
+        "total_amount": str(row.total_amount),
+        "status": row.status,
+        "lines": [
+            {
+                "id": str(line.id),
+                "product_id": str(line.product_id),
+                "sku": line.product.sku,
+                "product_name": line.product.name,
+                "quantity_ordered": line.quantity_ordered,
+                "quantity_received": line.quantity_received,
+                "unit_cost": str(line.unit_cost),
+                "line_total": str(line.line_total),
+            }
+            for line in row.lines.select_related("product").all()
+        ],
         "created_at": row.created_at,
     }
 
@@ -144,9 +192,11 @@ class MerchantLoginAPIView(APIView):
         password = str(request.data.get("password", ""))
         if not email or not password or len(email) > 254 or len(password) > 1024:
             return Response({"detail": "Enter a valid email and password."}, status=400)
-        account = get_user_model().objects.filter(
-            email__iexact=email, is_active=True, is_staff=True
-        ).first()
+        account = (
+            get_user_model()
+            .objects.filter(email__iexact=email, is_active=True, is_staff=True)
+            .first()
+        )
         user = (
             authenticate(request, username=account.get_username(), password=password)
             if account
@@ -166,31 +216,40 @@ class MerchantLogoutAPIView(MerchantAPIView):
 
 class MerchantMeAPIView(MerchantAPIView):
     def get(self, request: HttpRequest) -> Response:
-        return Response({"authenticated": True, "email": request.user.email,
-            "name": request.user.get_full_name() or request.user.email,
-            "is_superuser": request.user.is_superuser})
+        return Response(
+            {
+                "authenticated": True,
+                "email": request.user.email,
+                "name": request.user.get_full_name() or request.user.email,
+                "is_superuser": request.user.is_superuser,
+            }
+        )
 
 
 class MerchantDashboardAPIView(MerchantAPIView):
     def get(self, request: HttpRequest) -> Response:
-        low_stock = Inventory.objects.annotate(
-            available=F("quantity_on_hand") - F("quantity_reserved")
-        ).filter(available__lte=F("reorder_level")).count()
-        return Response({
-            "products": Product.objects.count(),
-            "active_products": Product.objects.filter(status="active").count(),
-            "orders": Order.objects.count(),
-            "open_orders": Order.objects.exclude(
-                status__in=["delivered", "cancelled"]
-            ).count(),
-            "customers": Customer.objects.count(), "leads": Lead.objects.count(),
-            "suppliers": Supplier.objects.count(), "purchase_orders": PurchaseOrder.objects.count(),
-            "pending_invoices": InvoiceDraft.objects.filter(status="draft").count(),
-            "shipments_in_transit": Shipment.objects.filter(
-                status__in=["label_created", "in_transit", "delayed"]
-            ).count(),
-            "low_stock_products": low_stock,
-        })
+        low_stock = (
+            Inventory.objects.annotate(available=F("quantity_on_hand") - F("quantity_reserved"))
+            .filter(available__lte=F("reorder_level"))
+            .count()
+        )
+        return Response(
+            {
+                "products": Product.objects.count(),
+                "active_products": Product.objects.filter(status="active").count(),
+                "orders": Order.objects.count(),
+                "open_orders": Order.objects.exclude(status__in=["delivered", "cancelled"]).count(),
+                "customers": Customer.objects.count(),
+                "leads": Lead.objects.count(),
+                "suppliers": Supplier.objects.count(),
+                "purchase_orders": PurchaseOrder.objects.count(),
+                "pending_invoices": InvoiceDraft.objects.filter(status="draft").count(),
+                "shipments_in_transit": Shipment.objects.filter(
+                    status__in=["label_created", "in_transit", "delayed"]
+                ).count(),
+                "low_stock_products": low_stock,
+            }
+        )
 
 
 class MerchantCollectionAPIView(MerchantAPIView):
@@ -218,8 +277,7 @@ class MerchantCollectionAPIView(MerchantAPIView):
             )
             if search:
                 rows = rows.filter(
-                    Q(order_number__icontains=search)
-                    | Q(customer__email__icontains=search)
+                    Q(order_number__icontains=search) | Q(customer__email__icontains=search)
                 )
             return Response([_order_data(x) for x in rows[:200]])
         if resource == "customers":
@@ -230,9 +288,20 @@ class MerchantCollectionAPIView(MerchantAPIView):
                     | Q(first_name__icontains=search)
                     | Q(last_name__icontains=search)
                 )
-            return Response([{"id": str(x.id), "email": x.email, "first_name": x.first_name,
-                "last_name": x.last_name, "phone": x.phone, "orders_count": x.orders.count(),
-                "created_at": x.created_at} for x in rows[:200]])
+            return Response(
+                [
+                    {
+                        "id": str(x.id),
+                        "email": x.email,
+                        "first_name": x.first_name,
+                        "last_name": x.last_name,
+                        "phone": x.phone,
+                        "orders_count": x.orders.count(),
+                        "created_at": x.created_at,
+                    }
+                    for x in rows[:200]
+                ]
+            )
         if resource == "leads":
             rows = Lead.objects.order_by("-created_at")
             if search:
@@ -241,26 +310,47 @@ class MerchantCollectionAPIView(MerchantAPIView):
                     | Q(full_name__icontains=search)
                     | Q(company__icontains=search)
                 )
-            return Response([{"id": str(x.id), "email": x.email, "full_name": x.full_name,
-                "phone": x.phone, "company": x.company, "source": x.source, "status": x.status,
-                "consent_at": x.consent_at,
-                "activities": [
+            return Response(
+                [
                     {
-                        "type": activity.activity_type,
-                        "description": activity.description,
-                        "created_at": activity.created_at,
+                        "id": str(x.id),
+                        "email": x.email,
+                        "full_name": x.full_name,
+                        "phone": x.phone,
+                        "company": x.company,
+                        "source": x.source,
+                        "status": x.status,
+                        "consent_at": x.consent_at,
+                        "activities": [
+                            {
+                                "type": activity.activity_type,
+                                "description": activity.description,
+                                "created_at": activity.created_at,
+                            }
+                            for activity in x.activities.all()[:10]
+                        ],
+                        "created_at": x.created_at,
                     }
-                    for activity in x.activities.all()[:10]
-                ],
-                "created_at": x.created_at} for x in rows[:200]])
+                    for x in rows[:200]
+                ]
+            )
         if resource == "suppliers":
             rows = Supplier.objects.order_by("name")
             if search:
                 rows = rows.filter(Q(name__icontains=search) | Q(code__icontains=search))
-            return Response([{"id": str(x.id), "code": x.code, "name": x.name, "email": x.email,
-                "currency": x.currency,
-                "purchase_orders_count": x.purchase_orders.count(),
-            } for x in rows[:200]])
+            return Response(
+                [
+                    {
+                        "id": str(x.id),
+                        "code": x.code,
+                        "name": x.name,
+                        "email": x.email,
+                        "currency": x.currency,
+                        "purchase_orders_count": x.purchase_orders.count(),
+                    }
+                    for x in rows[:200]
+                ]
+            )
         if resource == "purchase-orders":
             rows = (
                 PurchaseOrder.objects.select_related("supplier")
@@ -273,20 +363,32 @@ class MerchantCollectionAPIView(MerchantAPIView):
                 )
             return Response([_po_data(x) for x in rows[:200]])
         if resource == "invoices":
-            rows = (
-                InvoiceDraft.objects.select_related("supplier", "purchase_order")
-                .order_by("-created_at")
+            rows = InvoiceDraft.objects.select_related("supplier", "purchase_order").order_by(
+                "-created_at"
             )
             if search:
                 rows = rows.filter(
-                    Q(invoice_number__icontains=search)
-                    | Q(supplier__name__icontains=search)
+                    Q(invoice_number__icontains=search) | Q(supplier__name__icontains=search)
                 )
-            return Response([{"id": str(x.id), "invoice_number": x.invoice_number,
-                "supplier": x.supplier.name, "purchase_order": x.purchase_order.po_number,
-                "currency": x.currency, "subtotal": str(x.subtotal), "tax": str(x.tax),
-                "total": str(x.total), "line_items": x.line_items, "status": x.status,
-                "approval_note": x.approval_note, "created_at": x.created_at} for x in rows[:200]])
+            return Response(
+                [
+                    {
+                        "id": str(x.id),
+                        "invoice_number": x.invoice_number,
+                        "supplier": x.supplier.name,
+                        "purchase_order": x.purchase_order.po_number,
+                        "currency": x.currency,
+                        "subtotal": str(x.subtotal),
+                        "tax": str(x.tax),
+                        "total": str(x.total),
+                        "line_items": x.line_items,
+                        "status": x.status,
+                        "approval_note": x.approval_note,
+                        "created_at": x.created_at,
+                    }
+                    for x in rows[:200]
+                ]
+            )
         if resource == "shipments":
             rows = (
                 Shipment.objects.select_related("order")
@@ -298,22 +400,30 @@ class MerchantCollectionAPIView(MerchantAPIView):
                     Q(tracking_reference__icontains=search)
                     | Q(order__order_number__icontains=search)
                 )
-            return Response([{
-                "id": str(x.id), "order_id": str(x.order_id),
-                "order_number": x.order.order_number,
-                "carrier": x.carrier, "tracking_reference": x.tracking_reference,
-                "status": x.status, "expected_delivery_at": x.expected_delivery_at,
-                "delivered_at": x.delivered_at,
-                "events": [
+            return Response(
+                [
                     {
-                        "status": event.status,
-                        "description": event.description,
-                        "location": event.location,
-                        "occurred_at": event.occurred_at,
+                        "id": str(x.id),
+                        "order_id": str(x.order_id),
+                        "order_number": x.order.order_number,
+                        "carrier": x.carrier,
+                        "tracking_reference": x.tracking_reference,
+                        "status": x.status,
+                        "expected_delivery_at": x.expected_delivery_at,
+                        "delivered_at": x.delivered_at,
+                        "events": [
+                            {
+                                "status": event.status,
+                                "description": event.description,
+                                "location": event.location,
+                                "occurred_at": event.occurred_at,
+                            }
+                            for event in x.tracking_events.all()[:20]
+                        ],
                     }
-                    for event in x.tracking_events.all()[:20]
-                ],
-            } for x in rows[:200]])
+                    for x in rows[:200]
+                ]
+            )
         return Response({"detail": "Unknown merchant resource."}, status=404)
 
     @transaction.atomic
@@ -332,7 +442,11 @@ class MerchantCollectionAPIView(MerchantAPIView):
                 attributes = data.get("attributes", {})
                 if not isinstance(attributes, dict) or len(json.dumps(attributes)) > 8000:
                     raise ValueError("attributes must be a small JSON object")
-                product = Product.objects.create(category=category, sku=sku, slug=slug, name=name,
+                product = Product.objects.create(
+                    category=category,
+                    sku=sku,
+                    slug=slug,
+                    name=name,
                     description=str(data.get("description", ""))[:10000],
                     price=price,
                     currency=currency,
@@ -345,11 +459,16 @@ class MerchantCollectionAPIView(MerchantAPIView):
                 initial = int(data.get("initial_stock", 0))
                 if not 0 <= initial <= 1_000_000:
                     raise ValueError("initial_stock is outside the allowed range")
-                Inventory.objects.create(product=product, quantity_on_hand=initial,
-                    reorder_level=max(0, min(1_000_000, int(data.get("reorder_level", 5)))))
+                Inventory.objects.create(
+                    product=product,
+                    quantity_on_hand=initial,
+                    reorder_level=max(0, min(1_000_000, int(data.get("reorder_level", 5)))),
+                )
                 if initial:
                     StockMovement.objects.create(
-                        product=product, movement_type="opening", quantity_delta=initial,
+                        product=product,
+                        movement_type="opening",
+                        quantity_delta=initial,
                         reference="product-opening",
                         note="Initial merchant stock",
                         created_by=request.user,
@@ -360,15 +479,19 @@ class MerchantCollectionAPIView(MerchantAPIView):
                     qty = int(item.get("quantity_on_hand", 0))
                     if not 0 <= qty <= 1_000_000:
                         raise ValueError("Variant quantity is invalid")
-                    variant = ProductVariant.objects.create(product=product,
+                    variant = ProductVariant.objects.create(
+                        product=product,
                         sku=_required_text(item, "sku", 64).upper(),
                         option_name=_required_text(item, "option_name", 40),
                         option_value=_required_text(item, "option_value", 80),
                         price_delta=_decimal(item.get("price_delta", "0"), "price_delta"),
-                        quantity_on_hand=qty)
+                        quantity_on_hand=qty,
+                    )
                     if qty:
                         StockMovement.objects.create(
-                            product=product, variant=variant, movement_type="opening",
+                            product=product,
+                            variant=variant,
+                            movement_type="opening",
                             quantity_delta=qty,
                             reference="variant-opening",
                             note="Initial variant stock",
@@ -389,9 +512,16 @@ class MerchantCollectionAPIView(MerchantAPIView):
                 )
                 if not created:
                     raise ValueError("A customer with that email already exists")
-                return Response({"id": str(customer.id), "email": customer.email,
-                    "first_name": customer.first_name, "last_name": customer.last_name,
-                    "phone": customer.phone}, status=201)
+                return Response(
+                    {
+                        "id": str(customer.id),
+                        "email": customer.email,
+                        "first_name": customer.first_name,
+                        "last_name": customer.last_name,
+                        "phone": customer.phone,
+                    },
+                    status=201,
+                )
 
             if resource == "leads":
                 if data.get("consent_to_contact") is not True:
@@ -401,35 +531,55 @@ class MerchantCollectionAPIView(MerchantAPIView):
                 full_name = _required_text(data, "full_name", 160, minimum=2)
                 customer = Customer.objects.filter(email=email).first()
                 lead = Lead.objects.create(
-                    email=email, full_name=full_name,
+                    email=email,
+                    full_name=full_name,
                     phone=str(data.get("phone", "")).strip()[:40],
                     company=str(data.get("company", "")).strip()[:160],
                     source=str(data.get("source", "merchant_console")).strip()[:60],
-                    status=Lead.Status.NEW, consent_at=timezone.now(),
-                    external_reference=f"merchant-lead:{uuid.uuid4()}", customer=customer,
+                    status=Lead.Status.NEW,
+                    consent_at=timezone.now(),
+                    external_reference=f"merchant-lead:{uuid.uuid4()}",
+                    customer=customer,
                 )
                 LeadActivity.objects.create(
-                    lead=lead, activity_type="lead_captured",
+                    lead=lead,
+                    activity_type="lead_captured",
                     description=(
                         "Lead captured by an authenticated merchant user; consent recorded."
                     ),
                     external_reference=f"merchant-lead:{lead.id}:created",
                 )
-                return Response({"id": str(lead.id), "email": lead.email,
-                    "full_name": lead.full_name, "status": lead.status,
-                    "consent_at": lead.consent_at}, status=201)
+                return Response(
+                    {
+                        "id": str(lead.id),
+                        "email": lead.email,
+                        "full_name": lead.full_name,
+                        "status": lead.status,
+                        "consent_at": lead.consent_at,
+                    },
+                    status=201,
+                )
 
             if resource == "suppliers":
                 email = str(data.get("email", "")).strip()[:254]
                 if email:
                     validate_email(email)
-                supplier = Supplier.objects.create(code=_required_text(data, "code", 40).upper(),
+                supplier = Supplier.objects.create(
+                    code=_required_text(data, "code", 40).upper(),
                     name=_required_text(data, "name", 160, minimum=2),
                     email=email,
-                    currency=_required_text(data, "currency", 3).upper())
-                return Response({
-                    "id": str(supplier.id), "code": supplier.code, "name": supplier.name,
-                    "email": supplier.email, "currency": supplier.currency}, status=201)
+                    currency=_required_text(data, "currency", 3).upper(),
+                )
+                return Response(
+                    {
+                        "id": str(supplier.id),
+                        "code": supplier.code,
+                        "name": supplier.name,
+                        "email": supplier.email,
+                        "currency": supplier.currency,
+                    },
+                    status=201,
+                )
 
             if resource == "purchase-orders":
                 supplier = Supplier.objects.get(pk=data.get("supplier_id"))
@@ -457,16 +607,31 @@ class MerchantCollectionAPIView(MerchantAPIView):
                     normalized.append((product, quantity, unit_cost))
                 po = PurchaseOrder.objects.create(
                     po_number=_required_text(data, "po_number", 80).upper(),
-                    supplier=supplier, currency=currency, total_amount=total, status="open")
+                    supplier=supplier,
+                    currency=currency,
+                    total_amount=total,
+                    status="open",
+                )
                 for product, quantity, unit_cost in normalized:
-                    PurchaseOrderLine.objects.create(purchase_order=po, product=product,
-                        quantity_ordered=quantity, unit_cost=unit_cost)
+                    PurchaseOrderLine.objects.create(
+                        purchase_order=po,
+                        product=product,
+                        quantity_ordered=quantity,
+                        unit_cost=unit_cost,
+                    )
                 enqueue_business_event(
-                    event_type="purchase_order.created", aggregate_type="purchase_order",
-                    aggregate_id=str(po.id), idempotency_key=f"purchase-order:{po.id}:created",
-                    payload={"purchase_order_id": str(po.id),
-                        "purchase_order_number": po.po_number, "supplier": supplier.name,
-                        "total": str(total), "currency": currency})
+                    event_type="purchase_order.created",
+                    aggregate_type="purchase_order",
+                    aggregate_id=str(po.id),
+                    idempotency_key=f"purchase-order:{po.id}:created",
+                    payload={
+                        "purchase_order_id": str(po.id),
+                        "purchase_order_number": po.po_number,
+                        "supplier": supplier.name,
+                        "total": str(total),
+                        "currency": currency,
+                    },
+                )
                 return Response(_po_data(po), status=201)
 
             if resource == "shipments":
@@ -474,18 +639,35 @@ class MerchantCollectionAPIView(MerchantAPIView):
                 carrier = _required_text(data, "carrier", 80)
                 tracking = _required_text(data, "tracking_reference", 100)
                 shipment = Shipment.objects.create(
-                    order=order, carrier=carrier, tracking_reference=tracking,
+                    order=order,
+                    carrier=carrier,
+                    tracking_reference=tracking,
                     status="label_created",
                     expected_delivery_at=data.get("expected_delivery_at") or None,
                 )
-                return Response({"id": str(shipment.id), "order_number": order.order_number,
-                    "carrier": carrier, "tracking_reference": tracking,
-                    "status": shipment.status}, status=201)
+                return Response(
+                    {
+                        "id": str(shipment.id),
+                        "order_number": order.order_number,
+                        "carrier": carrier,
+                        "tracking_reference": tracking,
+                        "status": shipment.status,
+                    },
+                    status=201,
+                )
 
             return Response({"detail": "This resource does not support creation."}, status=405)
-        except (ValueError, TypeError, ValidationError, Category.DoesNotExist,
-                Supplier.DoesNotExist, Product.DoesNotExist, Customer.DoesNotExist,
-                Order.DoesNotExist, IntegrityError) as exc:
+        except (
+            ValueError,
+            TypeError,
+            ValidationError,
+            Category.DoesNotExist,
+            Supplier.DoesNotExist,
+            Product.DoesNotExist,
+            Customer.DoesNotExist,
+            Order.DoesNotExist,
+            IntegrityError,
+        ) as exc:
             transaction.set_rollback(True)
             return Response(
                 {"detail": str(exc)[:240] or "The submitted data is invalid."}, status=422
@@ -533,9 +715,13 @@ class MerchantDetailAPIView(MerchantAPIView):
                 row.status = next_status
                 row.save(update_fields=["status", "updated_at"])
                 if next_status == "confirmed":
-                    enqueue_business_event(event_type="order.confirmed", aggregate_type="order",
-                        aggregate_id=str(row.id), idempotency_key=f"order:{row.id}:confirmed",
-                        payload={"order_number": row.order_number, "status": row.status})
+                    enqueue_business_event(
+                        event_type="order.confirmed",
+                        aggregate_type="order",
+                        aggregate_id=str(row.id),
+                        idempotency_key=f"order:{row.id}:confirmed",
+                        payload={"order_number": row.order_number, "status": row.status},
+                    )
                 return Response(_order_data(row))
 
             if resource == "customers":
@@ -548,8 +734,15 @@ class MerchantDetailAPIView(MerchantAPIView):
                     validate_email(email)
                     row.email = email
                 row.save()
-                return Response({"id": str(row.id), "email": row.email,
-                    "first_name": row.first_name, "last_name": row.last_name, "phone": row.phone})
+                return Response(
+                    {
+                        "id": str(row.id),
+                        "email": row.email,
+                        "first_name": row.first_name,
+                        "last_name": row.last_name,
+                        "phone": row.phone,
+                    }
+                )
 
             if resource == "suppliers":
                 row = Supplier.objects.select_for_update().get(pk=object_id)
@@ -562,8 +755,15 @@ class MerchantDetailAPIView(MerchantAPIView):
                 if "currency" in request.data:
                     row.currency = _required_text(request.data, "currency", 3).upper()
                 row.save()
-                return Response({"id": str(row.id), "code": row.code, "name": row.name,
-                    "email": row.email, "currency": row.currency})
+                return Response(
+                    {
+                        "id": str(row.id),
+                        "code": row.code,
+                        "name": row.name,
+                        "email": row.email,
+                        "currency": row.currency,
+                    }
+                )
 
             if resource == "leads":
                 row = Lead.objects.select_for_update().get(pk=object_id)
@@ -575,12 +775,12 @@ class MerchantDetailAPIView(MerchantAPIView):
                 row.save(update_fields=["status", "updated_at"])
                 note = str(request.data.get("note", "")).strip()[:2000]
                 if note:
-                        LeadActivity.objects.create(
-                            lead=row,
-                            activity_type="status_changed",
-                            description=note,
-                            external_reference=f"merchant-lead:{row.id}:{uuid.uuid4()}",
-                        )
+                    LeadActivity.objects.create(
+                        lead=row,
+                        activity_type="status_changed",
+                        description=note,
+                        external_reference=f"merchant-lead:{row.id}:{uuid.uuid4()}",
+                    )
                 return Response({"id": str(row.id), "email": row.email, "status": row.status})
 
             if resource == "invoices":
@@ -595,21 +795,37 @@ class MerchantDetailAPIView(MerchantAPIView):
                 row.approved_by_reference = str(request.user.pk) if decision == "approve" else ""
                 row.approval_note = note
                 row.approved_at = timezone.now() if decision == "approve" else None
-                row.save(update_fields=[
-                    "status", "approved_by_reference", "approval_note", "approved_at", "updated_at"
-                ])
-                return Response({
-                    "id": str(row.id), "invoice_number": row.invoice_number,
-                    "status": row.status, "approval_note": row.approval_note,
-                })
+                row.save(
+                    update_fields=[
+                        "status",
+                        "approved_by_reference",
+                        "approval_note",
+                        "approved_at",
+                        "updated_at",
+                    ]
+                )
+                return Response(
+                    {
+                        "id": str(row.id),
+                        "invoice_number": row.invoice_number,
+                        "status": row.status,
+                        "approval_note": row.approval_note,
+                    }
+                )
 
             return Response({"detail": "This resource does not support updates."}, status=405)
-        except (ValueError, ValidationError, Product.DoesNotExist, Category.DoesNotExist,
-                Customer.DoesNotExist, Order.DoesNotExist, Supplier.DoesNotExist,
-                InvoiceDraft.DoesNotExist) as exc:
+        except (
+            ValueError,
+            ValidationError,
+            Product.DoesNotExist,
+            Category.DoesNotExist,
+            Customer.DoesNotExist,
+            Order.DoesNotExist,
+            Supplier.DoesNotExist,
+            InvoiceDraft.DoesNotExist,
+        ) as exc:
             transaction.set_rollback(True)
             return Response({"detail": str(exc)[:240]}, status=422)
-
 
     @transaction.atomic
     def delete(self, request: HttpRequest, resource: str, object_id: uuid.UUID) -> Response:
@@ -668,10 +884,15 @@ class MerchantStockAdjustmentAPIView(MerchantAPIView):
             else:
                 inventory.quantity_on_hand += delta
                 inventory.save(update_fields=["quantity_on_hand", "updated_at"])
-            movement = StockMovement.objects.create(product=product, variant=variant,
-                movement_type="adjustment", quantity_delta=delta,
+            movement = StockMovement.objects.create(
+                product=product,
+                variant=variant,
+                movement_type="adjustment",
+                quantity_delta=delta,
                 reference=str(request.data.get("reference", "manual-adjustment"))[:100],
-                note=note, created_by=request.user)
+                note=note,
+                created_by=request.user,
+            )
             if variant is None and current + delta - reserved <= inventory.reorder_level:
                 enqueue_business_event(
                     event_type="inventory.low_stock",
@@ -684,11 +905,20 @@ class MerchantStockAdjustmentAPIView(MerchantAPIView):
                         "reorder_level": inventory.reorder_level,
                     },
                 )
-            return Response({"movement_id": str(movement.id), "quantity_on_hand": current + delta,
-                "quantity_reserved": reserved, "available_quantity": current + delta - reserved})
+            return Response(
+                {
+                    "movement_id": str(movement.id),
+                    "quantity_on_hand": current + delta,
+                    "quantity_reserved": reserved,
+                    "available_quantity": current + delta - reserved,
+                }
+            )
         except (
-            ValueError, TypeError, Product.DoesNotExist,
-            ProductVariant.DoesNotExist, Inventory.DoesNotExist,
+            ValueError,
+            TypeError,
+            Product.DoesNotExist,
+            ProductVariant.DoesNotExist,
+            Inventory.DoesNotExist,
         ) as exc:
             transaction.set_rollback(True)
             return Response({"detail": str(exc)}, status=422)
@@ -701,12 +931,21 @@ class MerchantStockMovementListAPIView(MerchantAPIView):
             .select_related("variant", "created_by")
             .order_by("-created_at")[:200]
         )
-        return Response([{"id": str(x.id), "movement_type": x.movement_type,
-            "quantity_delta": x.quantity_delta, "reference": x.reference, "note": x.note,
-            "variant_sku": x.variant.sku if x.variant_id else None,
-            "actor": x.created_by.email if x.created_by_id else None,
-            "created_at": x.created_at,
-        } for x in rows])
+        return Response(
+            [
+                {
+                    "id": str(x.id),
+                    "movement_type": x.movement_type,
+                    "quantity_delta": x.quantity_delta,
+                    "reference": x.reference,
+                    "note": x.note,
+                    "variant_sku": x.variant.sku if x.variant_id else None,
+                    "actor": x.created_by.email if x.created_by_id else None,
+                    "created_at": x.created_at,
+                }
+                for x in rows
+            ]
+        )
 
 
 class MerchantPurchaseOrderReceiveAPIView(MerchantAPIView):
@@ -743,15 +982,22 @@ class MerchantPurchaseOrderReceiveAPIView(MerchantAPIView):
                 )
                 inventory.quantity_on_hand += quantity
                 inventory.save(update_fields=["quantity_on_hand", "updated_at"])
-                StockMovement.objects.create(product=line.product, movement_type="purchase_receipt",
-                    quantity_delta=quantity, reference=po.po_number,
-                    note=f"Goods receipt for {po.po_number}", created_by=request.user)
+                StockMovement.objects.create(
+                    product=line.product,
+                    movement_type="purchase_receipt",
+                    quantity_delta=quantity,
+                    reference=po.po_number,
+                    note=f"Goods receipt for {po.po_number}",
+                    created_by=request.user,
+                )
             all_received = not po.lines.filter(quantity_received__lt=F("quantity_ordered")).exists()
             po.status = "closed" if all_received else "partially_received"
             po.save(update_fields=["status", "updated_at"])
             return Response(_po_data(po))
         except (
-            ValueError, TypeError, PurchaseOrder.DoesNotExist,
+            ValueError,
+            TypeError,
+            PurchaseOrder.DoesNotExist,
             PurchaseOrderLine.DoesNotExist,
         ) as exc:
             transaction.set_rollback(True)
@@ -769,10 +1015,14 @@ class MerchantShipmentEventAPIView(MerchantAPIView):
                 raise ValueError("Unsupported shipment status")
             occurred = request.data.get("occurred_at") or timezone.now()
             reference = _required_text(request.data, "provider_event_id", 160)
-            event = ShipmentTrackingEvent.objects.create(shipment=shipment,
-                provider_event_id=reference, status=next_status,
+            event = ShipmentTrackingEvent.objects.create(
+                shipment=shipment,
+                provider_event_id=reference,
+                status=next_status,
                 description=str(request.data.get("description", ""))[:500],
-                location=str(request.data.get("location", ""))[:160], occurred_at=occurred)
+                location=str(request.data.get("location", ""))[:160],
+                occurred_at=occurred,
+            )
             shipment.status = next_status
             if next_status == "delivered":
                 shipment.delivered_at = occurred
@@ -784,14 +1034,21 @@ class MerchantShipmentEventAPIView(MerchantAPIView):
                     raise ValueError("delay_days is required and must be an integer") from exc
                 if not 1 <= delay_days <= 365:
                     raise ValueError("delay_days must be between 1 and 365")
-                enqueue_business_event(event_type="shipment.delayed", aggregate_type="shipment",
+                enqueue_business_event(
+                    event_type="shipment.delayed",
+                    aggregate_type="shipment",
                     aggregate_id=str(shipment.id),
                     idempotency_key=f"shipment:{shipment.id}:delayed:{event.id}",
-                    payload={"order_number": shipment.order.order_number, "delay_days": delay_days})
-            return Response({
-                "id": str(event.id), "shipment_id": str(shipment.id),
-                "status": shipment.status,
-            }, status=201)
+                    payload={"order_number": shipment.order.order_number, "delay_days": delay_days},
+                )
+            return Response(
+                {
+                    "id": str(event.id),
+                    "shipment_id": str(shipment.id),
+                    "status": shipment.status,
+                },
+                status=201,
+            )
         except (ValueError, Shipment.DoesNotExist, IntegrityError) as exc:
             transaction.set_rollback(True)
             return Response({"detail": str(exc)[:240]}, status=422)

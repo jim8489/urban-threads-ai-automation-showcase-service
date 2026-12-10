@@ -413,6 +413,112 @@ def _extract_verification_code(text: str) -> str | None:
     return match.group(1) if match else None
 
 
+PRODUCT_CATALOG_BROWSE_PATTERNS = (
+    r"\bwhat\s+(?:kinds?|types?)\s+of\s+(?:products?|items?)\b",
+    r"\bwhat\s+(?:products?|items?)\s+(?:do you|does (?:the|your) store)\s+(?:sell|have|offer)\b",
+    r"\bwhat\s+do\s+you\s+sell\b",
+    r"\bwhat\s+(?:products?|items?)\s+(?:are|is)\s+(?:available|in stock)\b",
+    r"\bdo you\s+(?:have|sell|offer)\s+(?:any\s+)?(?:products?|items?)\b",
+    r"\b(?:show|list|browse|view)\s+(?:me\s+)?(?:(?:all|your|available)\s+)?(?:the\s+)?(?:products?|items?|catalog)\b",
+    r"\bshow\s+me\s+your\s+(?:catalog|products?|items?)\b",
+)
+
+PRODUCT_NAME_STOP_WORDS = {
+    "i", "we", "you", "your", "the", "a", "an", "this", "that",
+    "what", "how", "where", "when", "why", "who", "is", "are",
+    "do", "does", "did", "can", "could", "would", "please",
+    "tell", "show", "find", "search", "looking", "need", "want",
+    "help", "hello", "hi", "hey", "good", "thanks", "thank",
+    "okay", "ok", "bye", "goodbye", "order", "tracking", "track",
+    "delivery", "shipping", "return", "returns", "refund", "policy",
+    "support", "payment", "store", "hours", "opening", "closing",
+    "warranty", "exchange", "exchanges", "contact", "information",
+    "question",
+}
+
+
+def _normalize_product_query(text: str) -> str:
+    normalized = text.casefold().replace("’", "'")
+    normalized = re.sub(r"[^a-z0-9\s'-]", " ", normalized)
+    return re.sub(r"\s+", " ", normalized).strip()
+
+
+def _is_product_catalog_browse_request(text: str) -> bool:
+    normalized = _normalize_product_query(text)
+    return any(
+        re.search(pattern, normalized)
+        for pattern in PRODUCT_CATALOG_BROWSE_PATTERNS
+    )
+
+
+def _extract_product_search_query(content: str) -> str | None:
+    """Remove customer phrasing and return only catalog search terms."""
+    if _is_product_catalog_browse_request(content):
+        return None
+
+    query = content.strip()
+
+    prefix_patterns = (
+        r"^(?:please\s+)?what\s+can\s+you\s+tell\s+me\s+about\s+",
+        r"^(?:please\s+)?(?:can\s+you\s+)?tell\s+me\s+about\s+",
+        r"^(?:please\s+)?give\s+me\s+(?:details?|information)\s+(?:about|on)\s+",
+        r"^(?:please\s+)?(?:describe|explain|show\s+me|find|search\s+for|look\s+for)\s+",
+        r"^(?:please\s+)?what(?:'s|\s+is)\s+(?:the\s+)?(?:price|cost|availability|stock|details?)\s+(?:of|for)\s+",
+        r"^(?:please\s+)?how\s+much\s+is\s+",
+        r"^(?:please\s+)?(?:do\s+you\s+have|can\s+i\s+see)\s+",
+    )
+
+    for pattern in prefix_patterns:
+        cleaned = re.sub(
+            pattern, "", query, count=1, flags=re.IGNORECASE
+        )
+        if cleaned != query:
+            query = cleaned
+            break
+
+    query = re.sub(
+        r"^(?:(?:this|that|the|your)\s+)*(?:product|item)\s+",
+        "",
+        query,
+        count=1,
+        flags=re.IGNORECASE,
+    )
+
+    query = re.sub(
+        r"^(?:(?:this|that|the|your)\s+)+",
+        "",
+        query,
+        count=1,
+        flags=re.IGNORECASE,
+    )
+
+    query = re.sub(
+        r"\s+(?:please|thanks?|thank\s+you)$",
+        "",
+        query,
+        flags=re.IGNORECASE,
+    )
+
+    query = query.strip(" \t\r\n\"'`").rstrip("?!.,;:")
+
+    normalized = _normalize_product_query(query)
+    return normalized or None
+
+
+
+def _looks_like_product_name(text: str) -> bool:
+    """Recognize short, bare product-name phrases without capturing greetings."""
+    query = _extract_product_search_query(text)
+    if not query:
+        return False
+
+    words = re.findall(r"[a-z0-9]+", query)
+    if not 2 <= len(words) <= 7:
+        return False
+
+    return words[0] not in PRODUCT_NAME_STOP_WORDS
+
+
 def _classify_intent(text: str) -> str:
     normalized = text.casefold()
     if any(term in normalized for term in HANDOFF_TERMS):
@@ -421,7 +527,11 @@ def _classify_intent(text: str) -> str:
         return "order_lookup"
     if any(term in normalized for term in TICKET_TERMS):
         return "support_ticket"
-    if any(term in normalized for term in PRODUCT_TERMS):
+    if (
+        any(term in normalized for term in PRODUCT_TERMS)
+        or _is_product_catalog_browse_request(text)
+        or _looks_like_product_name(text)
+    ):
         return "product_lookup"
     return "knowledge_assistant"
 
@@ -854,7 +964,8 @@ async def send_widget_message(
                 answer = "The store catalog is not connected yet. Please ask the store team for product availability."
             else:
                 try:
-                    page = await connector.list_products(search=content[:120])
+                    search_query = _extract_product_search_query(content)
+                    page = await connector.list_products(search=search_query)
                     answer, citations = _format_product_results(page)
                 finally:
                     await connector.aclose()

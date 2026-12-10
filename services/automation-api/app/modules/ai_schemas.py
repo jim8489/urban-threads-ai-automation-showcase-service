@@ -1,4 +1,5 @@
 """Validated API contracts for AI support, knowledge and the public widget."""
+
 from datetime import datetime
 from typing import Any
 from uuid import UUID
@@ -21,7 +22,11 @@ class AISettingsUpdate(BaseModel):
     integration_id: UUID | None = None
     is_enabled: bool = True
     assistant_name: str = Field(default="Urban Threads Assistant", min_length=1, max_length=80)
-    welcome_message: str = Field(default="Hi! How can I help you today?", min_length=1, max_length=500)
+    welcome_message: str = Field(
+        default="Hi! How can I help you today?",
+        min_length=1,
+        max_length=500,
+    )
     system_instructions: str = Field(default="", max_length=4000)
 
     @field_validator("assistant_name", "welcome_message", "system_instructions")
@@ -52,9 +57,6 @@ class KnowledgeDocumentRead(BaseModel):
     archived_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
-    source_filename: str | None = None
-    source_content_type: str | None = None
-    archived_at: datetime | None = None
 
 
 class WidgetInstallationCreate(BaseModel):

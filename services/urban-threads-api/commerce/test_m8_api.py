@@ -6,7 +6,16 @@ import pytest
 from django.test import override_settings
 from rest_framework.test import APIClient
 
-from commerce.models import Category, Customer, InvoiceDraft, Lead, Product, PurchaseOrder, PurchaseOrderLine, Supplier
+from commerce.models import (
+    Category,
+    Customer,
+    InvoiceDraft,
+    Lead,
+    Product,
+    PurchaseOrder,
+    PurchaseOrderLine,
+    Supplier,
+)
 
 
 @pytest.mark.django_db

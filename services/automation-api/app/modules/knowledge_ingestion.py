@@ -1,4 +1,5 @@
 """Bounded tenant knowledge file parsing, provenance and optional embedding."""
+
 from __future__ import annotations
 
 import hashlib
@@ -7,7 +8,6 @@ import re
 import zipfile
 from dataclasses import dataclass
 from pathlib import PurePosixPath
-from typing import Any
 from uuid import UUID
 
 from sqlalchemy import select
@@ -61,11 +61,11 @@ def _chunk_sections(
                     text.rfind(". ", start + size // 2, end),
                 )
                 if boundary > start:
-                    end = boundary + (1 if text[boundary:boundary + 1] == "." else 0)
+                    end = boundary + (1 if text[boundary : boundary + 1] == "." else 0)
             piece = text[start:end].strip()
             if piece:
                 chunks.append(
-                    SourceSection(piece[:size + 2], section.page_number, section.section_title)
+                    SourceSection(piece[: size + 2], section.page_number, section.section_title)
                 )
             if end >= len(text):
                 break
@@ -75,12 +75,15 @@ def _chunk_sections(
 
 def _parse_pdf(raw: bytes) -> list[SourceSection]:
     from pypdf import PdfReader
+
     try:
         reader = PdfReader(io.BytesIO(raw), strict=True)
         if reader.is_encrypted or not 1 <= len(reader.pages) <= MAX_PDF_PAGES:
             raise KnowledgeIngestionError("pdf_page_count_or_encryption_invalid")
-        sections = [SourceSection((page.extract_text() or "")[:MAX_SOURCE_CHARS], index + 1, None)
-            for index, page in enumerate(reader.pages)]
+        sections = [
+            SourceSection((page.extract_text() or "")[:MAX_SOURCE_CHARS], index + 1, None)
+            for index, page in enumerate(reader.pages)
+        ]
     except KnowledgeIngestionError:
         raise
     except Exception as exc:
@@ -124,6 +127,7 @@ def _validate_docx_archive(raw: bytes) -> None:
 
 def _parse_docx(raw: bytes) -> list[SourceSection]:
     from docx import Document
+
     _validate_docx_archive(raw)
     try:
         with zipfile.ZipFile(io.BytesIO(raw)) as archive:
@@ -132,10 +136,7 @@ def _parse_docx(raw: bytes) -> list[SourceSection]:
                 raise KnowledgeIngestionError("docx_uncompressed_size_invalid")
             if any(
                 item.file_size > 20 * 1024 * 1024
-                or (
-                    item.file_size > 0
-                    and item.file_size / max(item.compress_size, 1) > 200
-                )
+                or (item.file_size > 0 and item.file_size / max(item.compress_size, 1) > 200)
                 for item in members
             ):
                 raise KnowledgeIngestionError("docx_member_size_or_ratio_invalid")
@@ -195,8 +196,13 @@ def _parse_text(raw: bytes, suffix: str) -> list[SourceSection]:
 
 
 async def ingest_knowledge_file(
-    session: AsyncSession, *, organization_id: UUID, actor_user_id: UUID,
-    filename: str, content_type: str, raw: bytes,
+    session: AsyncSession,
+    *,
+    organization_id: UUID,
+    actor_user_id: UUID,
+    filename: str,
+    content_type: str,
+    raw: bytes,
 ) -> KnowledgeDocument:
     if not raw or len(raw) > MAX_SOURCE_BYTES:
         raise KnowledgeIngestionError("source_size_invalid")
@@ -257,18 +263,23 @@ async def ingest_knowledge_file(
     if not 1 <= len(chunks) <= 1000:
         raise KnowledgeIngestionError("chunk_count_out_of_range")
     document = KnowledgeDocument(
-        organization_id=organization_id, title=safe_name[:180],
-        content_sha256=digest, chunk_count=len(chunks), created_by_user_id=actor_user_id,
-        source_filename=safe_name, source_content_type=normalized_type,
-        source_sha256=digest, source_bytes=raw,
+        organization_id=organization_id,
+        title=safe_name[:180],
+        content_sha256=digest,
+        chunk_count=len(chunks),
+        created_by_user_id=actor_user_id,
+        source_filename=safe_name,
+        source_content_type=normalized_type,
+        source_sha256=digest,
+        source_bytes=raw,
     )
     session.add(document)
     await session.flush()
     vectors: list[list[float] | None] = [None] * len(chunks)
     try:
-        embedded: list[list[float]] = []
+        embedded: list[list[float] | None] = []
         for offset in range(0, len(chunks), 64):
-            batch = [item.text for item in chunks[offset:offset + 64]]
+            batch = [item.text for item in chunks[offset : offset + 64]]
             embedded.extend(await embed_texts(batch))
         vectors = embedded
         document.processing_status = "embedded"
@@ -276,12 +287,19 @@ async def ingest_knowledge_file(
         # Indexing remains usable with Unicode lexical search. Missing embeddings
         # are visible in metadata and can be populated by a future reindex job.
         document.processing_status = "lexical_only"
-    session.add_all([
-        KnowledgeChunk(
-            organization_id=organization_id, document_id=document.id,
-            chunk_index=index, content=item.text, page_number=item.page_number,
-            section_title=item.section_title, embedding=vectors[index],
-        ) for index, item in enumerate(chunks)
-    ])
+    session.add_all(
+        [
+            KnowledgeChunk(
+                organization_id=organization_id,
+                document_id=document.id,
+                chunk_index=index,
+                content=item.text,
+                page_number=item.page_number,
+                section_title=item.section_title,
+                embedding=vectors[index],
+            )
+            for index, item in enumerate(chunks)
+        ]
+    )
     await session.flush()
     return document

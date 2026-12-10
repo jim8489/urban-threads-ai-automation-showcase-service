@@ -24,7 +24,7 @@ async def run_monitor_cycle() -> dict[str, int]:
     now = datetime.now(UTC)
     cutoff = now - timedelta(seconds=settings.integration_health_check_interval_seconds)
     async with SessionLocal() as session:
-        result = await session.scalars(
+        due_result = await session.scalars(
             select(IntegrationConnection.id)
             .where(
                 IntegrationConnection.status != "disabled",
@@ -36,7 +36,7 @@ async def run_monitor_cycle() -> dict[str, int]:
             .order_by(IntegrationConnection.last_checked_at.asc().nullsfirst())
             .limit(settings.integration_health_check_batch_size)
         )
-        due_ids = list(result.all())
+        due_ids = list(due_result.all())
 
     healthy = 0
     unhealthy = 0
@@ -67,9 +67,9 @@ async def run_monitor_cycle() -> dict[str, int]:
         organization_ids: list[UUID] = list(organizations.all())
         totals = {"created_or_updated": 0, "resolved": 0}
         for organization_id in organization_ids:
-            result = await reconcile_operations_alerts(session, organization_id)
-            totals["created_or_updated"] += result["created_or_updated"]
-            totals["resolved"] += result["resolved"]
+            alert_result = await reconcile_operations_alerts(session, organization_id)
+            totals["created_or_updated"] += alert_result["created_or_updated"]
+            totals["resolved"] += alert_result["resolved"]
         await session.commit()
 
     return {

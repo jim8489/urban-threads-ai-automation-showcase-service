@@ -1,4 +1,4 @@
-"""OpenAI Chat Completions-compatible transport for Ollama or hosted providers."""
+"""OpenAI Chat Completions-compatible transport for hosted inference providers."""
 import ipaddress
 import json
 from collections.abc import AsyncIterator
@@ -71,7 +71,7 @@ class AIChatProvider:
             "model": self.model,
             "messages": messages,
             "temperature": 0.2,
-            "max_tokens": settings.ai_llm_max_tokens,
+            "max_completion_tokens": settings.ai_llm_max_tokens,
             "stream": True,
         }
         total_bytes = 0
@@ -169,7 +169,7 @@ class AIChatProvider:
             key = settings.ai_llm_api_key.get_secret_value().strip()
             if key:
                 headers["Authorization"] = f"Bearer {key}"
-        body = {"model": self.model, "messages": messages, "temperature": 0.2, "max_tokens": settings.ai_llm_max_tokens}
+        body = {"model": self.model, "messages": messages, "temperature": 0.2, "max_completion_tokens": settings.ai_llm_max_tokens}
         try:
             async with httpx.AsyncClient(
                 timeout=self.timeout, follow_redirects=False, trust_env=False,
